@@ -70,7 +70,7 @@ In the cloud no harness CLI is signed in. Run each prompt in a fresh subagent wi
 ## Limits
 
 - 14 pairs give wide intervals (about +-0.15 with 3 runs).
-- All items and the pilot judge are Claude. The labels are an agent's until a person confirms them.
+- All items and all judges are Claude. The items were written by the same model family that judges them.
 - The excerpts are short. A judge that reads a whole study has more to go on and more to get lost in.
 
 ## Next
