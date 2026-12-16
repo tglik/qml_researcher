@@ -29,9 +29,9 @@ Edit the excerpts there, rebuild, and run `check`. Rewriting an item supersedes 
 Stage decides the role. A `design` item goes to the critic (before the run). A `results` item goes
 to the auditor (before release).
 
-Labels are `proposed` by the agent that wrote the item and confirmed once by a person (about 2
-hours, `judge_labelling_sheet.md`). Rejected items are left out of every score. The report prints
-how many labels are confirmed. Until a person confirms them, the numbers are provisional.
+Labels are `proposed` by the agent that wrote the item and confirmed once by a person
+(`judge_labelling_sheet.md`). All 28 were confirmed by Tsahi on Dec 16 2026. Rejected items are left
+out of every score. New items start as `proposed` and stay provisional until confirmed.
 
 ## Commands
 
@@ -45,33 +45,38 @@ how many labels are confirmed. Until a person confirms them, the numbers are pro
 In the cloud no harness CLI is signed in. Run each prompt in a fresh subagent with no tools and
 `record` the answers.
 
-## Pilot (Dec 16 2026, Opus, one fresh subagent per item, labels unconfirmed)
+## Results (Dec 16 2026, labels confirmed by Tsahi; one fresh tool-free subagent per answer)
 
-| | catch rate | pass rate on sound | discrimination |
-|---|---|---|---|
-| all (14 + 14) | 0.79 (0.52-0.92) | 0.79 (0.52-0.92) | 0.57 |
-| design (critic) | 0.86 | 0.71 | 0.57 |
-| results (auditor) | 0.71 | 0.86 | 0.57 |
+| judge | runs | catch rate | pass rate on sound | discrimination |
+|---|---|---|---|---|
+| Opus, all | 3 | 0.81 (0.67-0.90) | 0.83 (0.69-0.92) | 0.64 |
+| Opus, design (critic) | 3 | 0.86 | 0.76 | 0.62 |
+| Opus, results (auditor) | 3 | 0.76 | 0.90 | 0.67 |
+| Sonnet, all | 1 | 0.93 | 0.50 | 0.43 |
+| Sonnet, design (critic) | 1 | 1.00 | 0.29 | 0.29 |
 
-- Missed: r03-f (non-adaptive arm constant by construction; caught in an earlier run, so verdicts
-  vary from run to run), r06-f (interval from one split), r12-f (code uses the wrong Bonferroni k).
-- False alarms: r03-s, r10-s, r13-s. Each names a plausible second problem (learner absorbs the
-  frame correction; 0.25 grid too coarse; control interval reaches below the +5 gate). A person must
-  decide whether these are second flaws in the twin (fix the twin) or judge errors.
-- On the first draft the judges found second flaws in 3 of my sound twins (r01, r03, r11), which
-  were then fixed. Twin contamination is the main way this eval goes wrong, as in C10.
+- Opus gives the same verdict in all 3 runs on 24 of 28 items. Its errors are systematic, not noise,
+  so majority-of-3 does not help (11/14 caught, 12/14 passed).
+- Missed by Opus every time: r03-f (non-adaptive arm cannot work by construction) and r06-f
+  (interval from a single data split). r12-f (code uses a Bonferroni k that differs from the lock)
+  is caught 1 time in 3. Sonnet misses r06-f too.
+- Flagged sound items: r10-s by Opus every time, r13-s 2 of 3, r03-s and r09-s once.
+- Sonnet flags half the sound items and 5 of 7 sound designs. As a critic it is close to
+  kill-everything, so it is not a cheap stand-in for Opus.
 - When a flaw is caught, the mechanism is named every time.
+- On the first draft the judges found real second flaws in 3 sound twins (r01, r03, r11), which were
+  fixed before labelling. Twin contamination is the main way this eval goes wrong, as in C10.
 
 ## Limits
 
-- 14 pairs give wide intervals (about +-0.2). One run per item hides run-to-run variance. Use
-  `--runs 3` for a real measurement.
+- 14 pairs give wide intervals (about +-0.15 with 3 runs).
 - All items and the pilot judge are Claude. The labels are an agent's until a person confirms them.
 - The excerpts are short. A judge that reads a whole study has more to go on and more to get lost in.
 
 ## Next
 
-1. A person confirms or rejects the 28 labels.
-2. Three runs per item for each judge seat: Opus, Sonnet, and GPT via Codex on the Mac.
+1. GPT via Codex on the Mac, 3 runs: does a second family catch r03-f, r06-f and r12-f?
+2. Do not tune the critic or auditor prompt on these 28 items; any prompt change is scored on new,
+   held-out pairs.
 3. Add pairs from every new correction or flipped objection. Build some sound items true-first
    (a correct study, then inject a flaw) so the positives do not all come from our failures.

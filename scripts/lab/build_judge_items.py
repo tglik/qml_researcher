@@ -215,7 +215,7 @@ for p in P:
                       "label": label, "flaw_type": p["flaw_type"], "mechanism_keywords": p["kw"] if label == "flawed" else [],
                       "source": {"study": p["study"], "evidence": p["evidence"],
                                  "origin": "constructed" if p["pair"] == "r15" else "real failure"},
-                      "label_status": "proposed", "excerpt": t})
+                      "label_status": "confirmed", "label_confirmed": "Tsahi, 2026-12-16 (all 28, in the project thread)", "excerpt": t})
 for it in items:
     import re
     left = re.findall(r"\{[A-Z_]+\}", it["excerpt"])
