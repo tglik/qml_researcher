@@ -133,8 +133,14 @@ re-derived, and a person applies it:
 ```
 python -m lab.tools.workspace agenda           # derived order vs lab.json; --apply --by <person> --reason …
 ```
-Then commit the study folder, the new log posts and the backlog changes in qml_artifacts on the lab
-branch, and open or update the lab PR.
+Render the study's traces (C18, `docs/lab/components/C18_traces.md`): what every agent of the study
+did, call by call, with each ledger number linked to the call that produced it.
+```
+python -m lab.tools.traces render <sid>              # workspace/traces/<sid>.html, for people
+python -m lab.tools.traces render <sid> --format md  # workspace/traces/<sid>.md, for agents
+```
+Then commit the study folder, the new log posts, the backlog changes and `workspace/traces/` in
+qml_artifacts on the lab branch, and open or update the lab PR.
 
 ## Debrief (person + agent, after each batch the lab sets)
 ```
@@ -142,7 +148,10 @@ WS report
 ```
 Read with the person: how often critique changed a design, objections that flipped a result,
 corrections, audit failures, hours and cost per study, and, for each released study, whether it
-moved its direction toward an algorithm we would own. Changes to this skill come from the debrief.
+moved its direction toward an algorithm we would own. Read the traces of at least two studies per
+debrief (`workspace/traces/<sid>.html`): how the author reached its design, what the critic and
+auditor actually checked, and where an agent guessed, retried silently or skipped a step. Each
+failure found there becomes an eval case. Changes to this skill come from the debrief.
 
 ## Failure modes to check
 - A baseline tuned less than the quantum arm (the most common flip in the source study).

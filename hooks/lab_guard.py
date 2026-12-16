@@ -27,6 +27,8 @@ holds state.json, and the log is workspace/log/:
   amendment and no number is in the ledger yet (then `workspace amend` records the change):
       studies/*/STUDY.md
   Denied once the study is released: every file in the study folder.
+  Always denied to Edit/Write and shell writes: workspace/traces/** (agent traces, written by the
+  trace_capture hook and `python -m lab.tools.traces`).
 
 Shell commands are checked by the paths they mention; a command that mentions a protected path and
 looks like a write (redirect, tee, sed -i, mv, cp, rm, touch, truncate, open(...,'w'), write_text)
@@ -122,6 +124,11 @@ def find_study(path: Path) -> Path | None:
 
 def find_log(path: Path) -> bool:
     return any(p.name == "log" and p.parent.name == "workspace" for p in [path, *path.parents][:3])
+
+
+def find_traces(path: Path) -> bool:
+    """workspace/traces/ is written by the trace_capture hook and lab.tools.traces only."""
+    return any(p.name == "traces" and p.parent.name == "workspace" for p in [path, *path.parents][:5])
 
 
 def _read_fm(path: Path) -> dict:
@@ -222,6 +229,10 @@ def decide(event: dict) -> tuple[str, str] | None:
             verdict = ("deny", "the workspace log is append-only and written only by "
                        "`python -m lab.tools.workspace post`.")
             worst = verdict
+            break
+        if write and find_traces(base):
+            worst = ("deny", "agent traces are written only by the trace_capture hook and "
+                     "`python -m lab.tools.traces`; an agent may read them, never change them.")
             break
         study = find_study(base)
         if study is not None:
