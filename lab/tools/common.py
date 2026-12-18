@@ -40,9 +40,36 @@ def now() -> str:
 
 def output_root() -> Path:
     if os.environ.get("LAB_OUTPUT_ROOT"):                                   # override for tests
-        return Path(os.environ["LAB_OUTPUT_ROOT"])
-    cfg = json.loads((REPO / "config" / "workspace.json").read_text(encoding="utf-8"))
-    return Path(cfg["output_root"]).expanduser()
+        root = Path(os.environ["LAB_OUTPUT_ROOT"])
+    else:
+        cfg = json.loads((REPO / "config" / "workspace.json").read_text(encoding="utf-8"))
+        root = Path(cfg["output_root"]).expanduser()
+    check_expected_pack(root)
+    return root
+
+
+def check_expected_pack(root: Path) -> None:
+    """Domain guard. A project that sets LAB_EXPECT_PACK (e.g. ml-algos) gets a hard error, not a
+    silent write into another lab, when output_root or LAB_PACK resolve to a different pack.
+    Same resolution order as lab.tools.pack.locate, read directly to avoid an import cycle."""
+    want = os.environ.get("LAB_EXPECT_PACK", "").strip()
+    if not want:
+        return
+    env = os.environ.get("LAB_PACK", "").strip()
+    if env:
+        p = Path(env).expanduser()
+        p = p / "pack.json" if p.is_dir() else p
+    else:
+        p = root / "pack" / "pack.json"
+        if not p.exists():
+            p = REPO / "domains" / "qml" / "pack.json"
+    try:
+        got = json.loads(p.read_text(encoding="utf-8")).get("id")
+    except (OSError, ValueError):
+        got = None
+    if got != want:
+        raise LabError(f"LAB_EXPECT_PACK={want} but output_root {root} resolves to pack {got!r} ({p}). "
+                       f"Set LAB_OUTPUT_ROOT to the {want} artifacts repo; nothing was written.")
 
 
 def experiments_root() -> Path:
