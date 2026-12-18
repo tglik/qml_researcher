@@ -128,6 +128,9 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
 
     def lock(self, sid, d):
         self.fill(d)
+        self.lock_filled(sid)
+
+    def lock_filled(self, sid):
         self.ws("post", "announce", "--study", sid, "--by", "author-a", "--body", "Plan: compute bounds.")
         self.ws("post", "critique", "--study", sid, "--by", "critic-b", "--body", "Tune the baseline harder.")
         self.ws("post", "response", "--study", sid, "--by", "author-a", "--changed", "yes", "--body", "Done.")
@@ -379,9 +382,106 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         from lab.tools.workspace import study_outcome
         for statuses in [{"invalid"}, {"inconclusive"}, {"observed"}, {"invalid", "observed"}]:
             self.assertEqual(study_outcome(statuses), "inconclusive")
+        for verdict in ("supported", "refuted", "null"):
+            self.assertEqual(study_outcome({verdict, "observed"}), verdict)
         self.assertEqual(study_outcome({"null"}), "null")
         self.assertEqual(study_outcome({"supported", "invalid"}), "mixed")
         self.assertEqual(study_outcome({"refuted", "supported"}), "mixed")
+
+    def test_overturn_binds_in_both_directions_and_takes_precedence(self):
+        from lab.tools.workspace import verdict_for
+        from lab.tools.common import LabError
+        for decision in ("supported", "refuted"):
+            row = {"id": "primary", "decision": decision}
+            effects = {"n": "narrows", "i": "invalidates", "o": "overturns"}
+            for cited in (None, "stale", "n", "i"):
+                with self.assertRaisesRegex(LabError, "current overturns"):
+                    verdict_for(row, {"objection_run": cited}, effects)
+            self.assertEqual(verdict_for(row, {"objection_run": "o"}, effects), "invalid")
+
+    def test_overturned_refutation_cannot_add_a_strike(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.prepare(sid, d)
+        script = d / "objections/test.py"
+        script.write_text(script.read_text().replace("upholds", "overturns"))
+        rid = self.objection(sid)
+        path = d / "claims.json"
+        report = json.loads(path.read_text())
+        claim = report["claims"]["primary"]
+        claim["response"] = "The measured comparison no longer answers the question."
+        path.write_text(json.dumps(report))
+        self.assertIn("current overturns", self.ws("review", sid, ok=False))
+        claim["objection_run"] = rid
+        path.write_text(json.dumps(report))
+        self.assertIn("expected invalid", self.release(sid))
+        claim["status"] = "invalid"
+        report["outcome"] = "inconclusive"
+        path.write_text(json.dumps(report))
+        (d / "RESULT.md").write_text("The challenge overturned the refutation.")
+        self.audit(sid, d)
+        self.release(sid, ok=True, outcome="inconclusive")
+        self.assertEqual(json.loads((d / "ledger.jsonl").read_text())["decision"], "refuted")
+        self.assert_backlog_strikes(sid, 0, "--disposition", "close")
+
+    def assert_backlog_strikes(self, sid, count, *args):
+        root = self.root / "indexes/backlog"
+        candidate = root / "candidates.jsonl"
+        data = json.loads(candidate.read_text())
+        data["line"] = "toy"
+        candidate.write_text(json.dumps(data) + "\n")
+        lines = root / "lines.json"
+        lines.write_text(json.dumps([dict(id="toy", status="open", strikes=[], history=[])]))
+        result = subprocess.run([sys.executable, "-m", "lab.tools.backlog", "learn", sid, *args],
+                                cwd=REPO, env=self.env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(json.loads(lines.read_text())[0]["strikes"]), count)
+
+    def test_exploratory_endpoint_preserves_refutation_and_strike(self):
+        sid, d = self.start()
+        self.fill(d)
+        path = d / "plan.json"
+        plan = json.loads(path.read_text())
+        plan["claims"]["extra"] = dict(kind="exploratory", endpoint="diagnostic", unit="points",
+                                       control="fixture", rule="report only", reduce="mean",
+                                       min_events=0, atol=0, reference=3)
+        path.write_text(json.dumps(plan))
+        for stage in ("pilot", "evaluate"):
+            driver = d / f"code/{stage}.py"
+            driver.write_text(driver.read_text().replace("json.dump(dict(config=cfg", '''
+for row in rows:
+    row["extra"] = {"value": row["seed"], "events": []}
+fixtures["extra"] = fixtures["primary"]
+json.dump(dict(config=cfg'''))
+        checker = d / "audit/check.py"
+        checker.write_text(checker.read_text().replace(
+            'values={"primary":mean}', 'values={"primary":mean, "extra":2.5}').replace(
+            'references={"primary":sum([4, -1])}', 'references={"primary":3, "extra":3}').replace(
+            'events={"primary":counts}', 'events={"primary":counts, "extra":[0, 0]}'))
+        self.lock_filled(sid)
+        self.prepare(sid, d)
+        path = d / "claims.json"
+        report = json.loads(path.read_text())
+        report["claims"]["extra"] = dict(status="observed", reason="Descriptive only.")
+        report["outcome"] = "mixed"
+        path.write_text(json.dumps(report))
+        self.assertIn("outcome refuted", self.ws("review", sid, ok=False))
+        report["outcome"] = "refuted"
+        path.write_text(json.dumps(report))
+        self.ws("review", sid)
+        # Even a challenged exploratory endpoint cannot change the confirmatory outcome.
+        script = d / "objections/test.py"
+        script.write_text(script.read_text().replace('claim="primary"', 'claim="extra"')
+                          .replace("upholds", "overturns"))
+        rid = self.objection(sid)
+        self.assertIn("respond to objection", self.ws("review", sid, ok=False))
+        report["claims"]["extra"].update(status="invalid", objection_run=rid,
+                                        response="Withdraw the diagnostic.")
+        path.write_text(json.dumps(report))
+        self.audit(sid, d)
+        self.release(sid, ok=True)
+        self.assertEqual(json.loads((d / "state.json").read_text())["claims"]["extra"]["status"], "invalid")
+        self.assert_backlog_strikes(sid, 1)
 
     def test_refutation_cannot_be_softened_by_prose(self):
         sid, d = self.start()

@@ -8,9 +8,10 @@ evaluation and write your own audit/check.py to reconstruct the locked metrics a
 decisive operation by another calculation. Use an identity distinct from the author and critics.
 Reconstruct numeric fixture answers and per-seed event counts independently. Check interval
 assumptions and the locked decision against the raw differences. Check each identity against
-its evaluation target. Trace every narrowing or invalidation to the cited objection run on
-the same claim. Never accept a discretionary downgrade or treat uncertainty as a null result. Inspect the real driver, including its inactive and
-active cases. Then compare every headline, denominator and causal statement with the evidence.
+its evaluation target. Trace every overturn, invalidation or narrowing to the cited run
+on the same claim. An overturn requires invalid even when the author responded. Exclude
+exploratory endpoints from the overall verdict. Never accept a discretionary downgrade or
+treat uncertainty as a null result. Inspect the real driver, including inactive and active cases. Then compare every headline, denominator and causal statement with the evidence.
 Bind PASS to the exact digest from workspace review. A revised result requires another review.
 Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.
 The full-thread instructions below apply to the other invocations.

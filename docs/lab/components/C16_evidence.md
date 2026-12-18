@@ -193,13 +193,16 @@ before deriving the claim status. Include a response to every adverse effect.
 
 | Verified effect on this claim | Required status and evidence in the claim |
 | --- | --- |
+| `overturns` | `invalid` and `objection_run` set to the overturning run ID |
 | `invalidates` | `invalid` and `objection_run` set to the invalidating run ID |
-| `narrows` without invalidation | `inconclusive` and `objection_run` set to the narrowing run ID |
-| `upholds`, `overturns` or no objection | Keep the computed decision and omit `objection_run` |
+| `narrows` | `inconclusive` and `objection_run` set to the narrowing run ID |
+| `upholds` or no objection | Keep the computed decision and omit `objection_run` |
 
-An overturning objection challenges the interpretation. It cannot reverse the locked
-arithmetic. Resolve it in the audit before PASS and use a fresh study for a changed
-hypothesis. When no executable challenge applies, explain why in `no_objection_reason`
+Use the first applicable row for each claim. An overturning test defeats the original
+conclusion without proving its opposite. Preserve the measurement in the ledger and
+mark the claim invalid. A sole overturned claim yields an inconclusive study and no
+backlog strike. Use a fresh study to test a replacement hypothesis.
+When no executable challenge applies, explain why in `no_objection_reason`
 in `claims.json`. The example below assumes the narrowing objection above ran successfully.
 Replace both run IDs with the ones printed by the CLI.
 
@@ -230,9 +233,15 @@ The author stages `RESULT.md` and a `claims.json` file. Reference the current ev
 }
 ```
 
-A unanimous supported or refuted verdict gives that outcome. A study without either
-is inconclusive. Other combinations yield mixed. The legacy null label remains readable
-for prior studies. No current v2 decision rule turns uncertainty into a null verdict.
+Validate and report every endpoint. Exclude all endpoints declared `exploratory` from
+the overall outcome, including narrowed or invalid ones. A refuted confirmatory claim
+plus an observation remains refuted. An exploratory-only study is inconclusive.
+
+For the remaining claims, unanimous support or refutation gives that outcome. Without
+either the study is inconclusive. Other combinations yield mixed. Retain invalid
+confirmatory claims in this calculation so that a surviving endpoint alone cannot
+earn support or trigger a strike for a partially invalid study. Historical null
+verdicts remain readable.
 
 1. Run `WS review SID`. It rechecks the current sources, receipts, measurements, objections
    and decisions. The digest covers the study files except the independent audit and caches.

@@ -454,8 +454,9 @@ def check_objections(d: Path, parent: dict, claims: dict, author: str) -> dict:
 
 
 def verdict_for(row, claim, effects):
-    """A valid invalidation takes precedence over a scope restriction on the same claim."""
-    for effect, status in (("invalidates", "invalid"), ("narrows", "inconclusive")):
+    """Require the current objection that determines this claim's disposition."""
+    for effect, status in (("overturns", "invalid"), ("invalidates", "invalid"),
+                           ("narrows", "inconclusive")):
         if effect in effects.values():
             cited = claim.get("objection_run")
             ev.require(isinstance(cited, str) and effects.get(cited) == effect,
@@ -466,6 +467,8 @@ def verdict_for(row, claim, effects):
 
 
 def study_outcome(statuses):
+    """Summarize confirmatory evidence without counting exploratory observations."""
+    statuses = statuses - {"observed"}
     if not statuses.intersection({"supported", "refuted", "null"}):
         return "inconclusive"
     return next(iter(statuses)) if len(statuses) == 1 else "mixed"
@@ -502,7 +505,9 @@ def review(sid: str) -> tuple[str, dict, str]:
         detail = ("insufficient activation" if row["events"] < p["claims"][key]["min_events"]
                   else "verdict contradicts locked decision or verified objection")
         ev.require(claim["status"] == required, f"{key}: {detail}, expected {required}")
-        statuses.add(required)
+        # Validate and retain every claim, even if an objection changed its status.
+        if p["claims"][key]["kind"] != "exploratory":
+            statuses.add(required)
     outcome = study_outcome(statuses)
     ev.require(report.get("outcome") == outcome, f"claim statuses require outcome {outcome}")
     ev.require((d / "RESULT.md").is_file() and ev.words((d / "RESULT.md").read_text(encoding="utf-8")),

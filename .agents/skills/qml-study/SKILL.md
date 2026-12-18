@@ -129,8 +129,9 @@ WS objection <sid> --script objections/<name>.py --by <objector>
 ```
 
 Keep the computed ledger decision, including inconclusive for an interval crossing the
-threshold. For a verified narrowing report inconclusive. For an invalidation report invalid,
-which takes precedence. In both cases put its current run ID in that claim's `objection_run`.
+threshold. Apply objections in priority order. An overturn or invalidation requires invalid.
+A narrowing requires inconclusive. Cite the deciding run in that claim's `objection_run`,
+giving an overturn priority over an invalidation. Preserve the original measurement.
 State which claim the test upholds, narrows, invalidates or overturns and why. The author
 answers every adverse finding and posts a correction where appropriate. If no executable
 objection applies, justify that explicitly. Stage `claims.json` and the complete `RESULT.md`
@@ -160,8 +161,10 @@ the issue and correction before re-review. A sound study may reach an inconclusi
 
 ## Phase 6 — Release (author)
 
-If no claim is supported or refuted, choose inconclusive. Reserve mixed for differing
-claim statuses with at least one supported or refuted. Preserve individual statuses.
+Preserve every claim and exclude exploratory endpoints from the study outcome.
+If no remaining claim is supported or refuted, choose inconclusive. Reserve mixed
+for differing confirmatory statuses with at least one supported or refuted. An
+overturned claim cannot support the candidate or count as a refutation.
 Keep core data in Git. Archive optional `outputs/attachments/` separately when needed and
 run `WS verify <sid> --require-attachments` after restoring them.
 

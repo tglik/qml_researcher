@@ -9,8 +9,10 @@ deliberately broken update on disjoint pilot inputs. Check invariants at every u
 training inputs separate from labels reserved for scoring. Record numeric fixture outputs
 for both the real and broken update, and a boolean trace of natural event opportunities.
 Run workspace feasibility before the pilot. Keep each identity's evaluation target and
-tolerance separate from the pilot reference. Report the computed verdict unless a verified
-narrowing or invalidation on the same claim applies. Cite its run ID in `objection_run`.
+tolerance separate from the pilot reference. Apply verified objections on each claim in
+order of precedence. Overturns and invalidations require invalid. Narrowings require
+inconclusive. Cite the deciding run in `objection_run`. Otherwise report the computed
+decision. Exclude exploratory endpoints from the overall outcome.
 Freeze code and inputs at the first evaluation attempt. Retry only recorded failures with
 identical sources. Use replay after a success. Stop on an uninformative pilot.
 Use workspace run for every measurement. Report retries and all evidence that limits the claim.
