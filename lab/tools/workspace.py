@@ -40,7 +40,7 @@ KINDS = ("announce", "critique", "response", "correction", "result", "note", "le
 # learning: what the study taught about the domain (physics, theory, method), not the lab process.
 # idea: a follow-up or what-if the study raised; it enters the backlog only through /qml-ingest.
 STATUSES = ("draft", "locked", "released")
-OUTCOMES = ("supported", "refuted", "null", "mixed")
+OUTCOMES = ("supported", "refuted", "null", "mixed", "inconclusive")
 FROZEN_AT_LOCK = ("STUDY.md", "plan.json")
 SID_RE = re.compile(r"^s-\d{8}-\d{3}$")
 AGENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -274,7 +274,9 @@ def cmd_new(cid: str, by: str, title: str | None, follow_up: str | None = None) 
     write_json(d / "plan.json", {
         "scope": claim, "pilot": [], "validation": [], "evaluation": [], "settings": {},
         "claims": {"primary": {"kind": "contrast", "endpoint": "", "unit": "", "control": "",
-                               "rule": "", "min_events": 1, "reduce": "mean", "atol": 0}}
+                               "rule": "", "min_events": 1, "reduce": "mean", "atol": 0,
+                               "reference": None, "decision": {"test": "above", "threshold": None,
+                                                               "bounds": [], "alpha": 0.05}}}
     })
     write_json(d / "state.json", {"version": 2, "sid": sid, "follow_up": follow_up, "from": cid, "author": by, "status": "draft",
                                   "created": now(), "events": [["new", by, now()]]})
@@ -349,7 +351,7 @@ def cmd_amend(sid: str, by: str, reason: str) -> None:
     last = max([lock["locked_at"]] + [a["at"] for a in lock["amendments"]])
     if not [p for p in posts(sid, "correction") if p.get("at", "") > last]:
         raise LabError("post a correction explaining the change before amending the plan")
-    if any(r["stage"] == "evaluate" for r in ev.records(d)) or ledger_rows(d):
+    if ev.started(d) or ledger_rows(d):
         raise LabError("evaluation already started, use a new study")
     check_preflight(d, st)
     lock["amendments"].append({"at": now(), "by": by, "reason": reason, "plan": plan_hash(d)})
@@ -394,10 +396,15 @@ def cmd_run(sid: str, stage: str, by: str, script: str | None = None) -> dict:
                "pilot before lock, other runs after lock and before release")
     if stage in ("check", "objection", "replay"):
         ev.require(by != st["author"], "independent agent required")
+    if stage in ("replay", "check"):
+        ev.require(by not in {post["by"] for post in posts(sid, "critique")},
+                   "auditor must differ from the critic")
     if stage == "pilot":
+        ev.require(not ev.started(d), "evaluation already started, cannot rerun pilot")
         return ev.execute(d, stage, by, ev.digest(plan_hash(d)))
     scope = locked_scope(d)
-    ev.record(d, "pilot", scope)
+    pilot = ev.record(d, "pilot", scope)
+    ev.evaluation_history(d, scope, pilot, begin=stage == "evaluate")
     if stage == "evaluate":
         run = ev.execute(d, stage, by, scope)
         for row in ev.ledger(d, ev.plan(d), run):
@@ -441,18 +448,27 @@ def check_objections(d: Path, parent: dict, claims: dict) -> None:
                 ev.require(claim["status"] == "invalid", f"{script} invalidated this measurement")
 
 
+def study_outcome(statuses):
+    if not statuses.intersection({"supported", "refuted", "null"}):
+        return "inconclusive"
+    return next(iter(statuses)) if len(statuses) == 1 else "mixed"
+
+
 def review(sid: str) -> tuple[str, dict, str]:
     d, st = study_dir(sid), state(sid)
     ev.require(st["status"] == "locked", "review a locked study")
     scope = locked_scope(d)
     p = ev.plan(d)
-    ev.record(d, "pilot", scope)
+    pilot = ev.record(d, "pilot", scope)
+    ev.evaluation_history(d, scope, pilot)
     run = ev.record(d, "evaluate", scope)
-    actual = [r for r in ledger_rows(d) if r.get("run") == run["id"]]
+    actual = ledger_rows(d)
     ev.require(ev.digest(actual) == ev.digest(ev.ledger(d, p, run)), "ledger differs from recomputed measurements")
     replay = ev.record(d, "replay", scope, run["id"])
     check = ev.record(d, "check", scope, run["id"])
     ev.require(check["by"] == replay["by"], "the auditor must run replay and check")
+    ev.require(check["by"] not in {st["author"], *(post["by"] for post in posts(sid, "critique"))},
+               "auditor must differ from the author and critic")
     report = ev.obj(d / "claims.json")
     claims = report.get("claims")
     ev.require(report.get("run") == run["id"] and isinstance(claims, dict)
@@ -464,12 +480,17 @@ def review(sid: str) -> tuple[str, dict, str]:
                    and ev.words(claim.get("reason")), f"{key}: need a verdict and reason")
         if row["events"] < spec["min_events"]:
             ev.require(claim["status"] in ("inconclusive", "invalid"), f"{key}: insufficient activation")
+        if "decision" in row and claim["status"] not in ("invalid", "inconclusive"):
+            allowed = row["decision"]
+            if allowed == "inconclusive" and spec["decision"]["test"] == "above":
+                allowed = "null"
+            ev.require(claim["status"] == allowed, f"{key}: verdict contradicts locked decision")
         if spec["kind"] == "exploratory":
             ev.require(claim["status"] in ("observed", "inconclusive", "invalid"),
                        "exploratory claims cannot confirm or refute")
     check_objections(d, run, report)
     statuses = {c["status"] for c in claims.values()}
-    outcome = next(iter(statuses)) if len(statuses) == 1 and statuses <= set(OUTCOMES) else "mixed"
+    outcome = study_outcome(statuses)
     ev.require(report.get("outcome") == outcome, f"claim statuses require outcome {outcome}")
     ev.require((d / "RESULT.md").is_file() and ev.words((d / "RESULT.md").read_text(encoding="utf-8")),
                "stage the final result in RESULT.md")
@@ -478,13 +499,26 @@ def review(sid: str) -> tuple[str, dict, str]:
     return ev.digest(evidence), report, check["by"]
 
 
-def verify(sid: str) -> None:
+def is_attachment(path: str) -> bool:
+    # Only explicitly separated, supplementary files may be stored externally.
+    return bool(re.fullmatch(r"runs/[0-9a-f]{32}/outputs/attachments/.+", path))
+
+
+def verify(sid: str, *, require_attachments=False) -> int:
     d, st = study_dir(sid), state(sid)
     ev.require(st.get("version") == 2 and st["status"] == "released", "need a released v2 study")
     lock = read_json(d / "bundle.lock.json")
-    ev.require(bundle_hashes(d) == lock["bundle"], "released bundle changed")
+    actual = bundle_hashes(d)
+    missing = lock["bundle"].keys() - actual.keys()
+    for path in missing:
+        ev.require(is_attachment(path) and st.get("attachments", {}).get(path) == lock["bundle"][path],
+                   f"released bundle changed: missing {path}")
+    ev.require(actual == {k: v for k, v in lock["bundle"].items() if k not in missing},
+               "released bundle changed")
+    ev.require(not (missing and require_attachments), "external attachments missing, restore before full verification")
     log = ws() / "log" / st["result_post"]
     ev.require(log.is_file() and sha256_file(log) == st["result_sha256"], "published result changed")
+    return len(missing)
 
 
 def cmd_release(sid: str, by: str, cost: float | None, outcome: str) -> dict:
@@ -510,13 +544,14 @@ def cmd_release(sid: str, by: str, cost: float | None, outcome: str) -> dict:
               claims=report["claims"], result_post=post.name, result_sha256=sha256_file(post))
     st["events"].append(["release", by, st["released"]])
     try:
-        final = (json.dumps(st, indent=2, ensure_ascii=False) + "\n").encode()
         hashes = bundle_hashes(d)
+        st["attachments"] = {k: v for k, v in hashes.items() if is_attachment(k)}
+        final = (json.dumps(st, indent=2, ensure_ascii=False) + "\n").encode()
         hashes["state.json"] = sha256_text(final.decode())
         write_json(d / "bundle.lock.json", {**lock, "released_at": st["released"], "released_by": by,
                                             "bundle": hashes})
         (d / "state.json").write_bytes(final)
-        verify(sid)
+        verify(sid, require_attachments=True)
     except Exception:
         (d / "state.json").write_bytes(before)
         (d / "bundle.lock.json").write_bytes(lock_bytes)
@@ -586,7 +621,9 @@ def main() -> int:
     ob.add_argument("--script", required=True)
     ob.add_argument("--by", required=True)
     sub.add_parser("review").add_argument("sid")
-    sub.add_parser("verify").add_argument("sid")
+    verification = sub.add_parser("verify")
+    verification.add_argument("sid")
+    verification.add_argument("--require-attachments", action="store_true")
     rl = sub.add_parser("release"); rl.add_argument("sid"); rl.add_argument("--by", required=True)
     rl.add_argument("--cost-usd", type=float); rl.add_argument("--outcome", choices=OUTCOMES, required=True)
     stt = sub.add_parser("status"); stt.add_argument("sid", nargs="?")
@@ -626,8 +663,11 @@ def main() -> int:
     elif a.cmd == "review":
         print(review(a.sid)[0])
     elif a.cmd == "verify":
-        verify(a.sid)
-        print(f"{a.sid} verified")
+        missing = verify(a.sid, require_attachments=a.require_attachments)
+        if missing:
+            print(f"{a.sid} core verified, {missing} external attachments absent and unverified")
+        else:
+            print(f"{a.sid} verified")
     elif a.cmd == "release":
         cmd_release(a.sid, a.by, a.cost_usd, a.outcome); print(f"{a.sid} released")
     elif a.cmd == "status":

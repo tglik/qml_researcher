@@ -25,7 +25,8 @@ holds state.json, and the log is workspace/log/:
       studies/*/state.json · ledger.jsonl · objections.jsonl · bundle.lock.json · log/*
   Denied once the study is locked, unless the author posted a correction after the last lock or
   amendment and no number is in the ledger yet (then `workspace amend` records the change):
-      studies/*/STUDY.md
+      studies/*/STUDY.md and plan.json
+  Frozen from the first evaluation attempt, including failed attempts: code/ and inputs/
   Denied once the study is released: every file in the study folder.
   Always denied to Edit/Write and shell writes: workspace/traces/** (agent traces, written by the
   trace_capture hook and `python -m lab.tools.traces`).
@@ -158,6 +159,15 @@ def judge_study(study: Path, rel: str, write: bool) -> tuple[str, str] | None:
     if status == "released":
         return "deny", (f"study {study.name} is released and frozen. Post a correction with "
                         "`lab.tools.workspace post correction`, or start a new study.")
+    if status == "locked" and (rel in ("STUDY.md", "plan.json") or rel.split("/")[0] in ("code", "inputs")):
+        attempts = study / "runs.jsonl"
+        try:
+            if (study / "runs/evaluation-1.json").exists() or (attempts.is_file() and any(
+                    json.loads(line).get("stage") == "evaluate"
+                    for line in attempts.read_text(encoding="utf-8").splitlines() if line)):
+                return "deny", "evaluation already started, use a new study"
+        except (OSError, ValueError, AttributeError):
+            return "deny", "cannot verify evaluation history"
     if status == "locked" and rel in ("STUDY.md", "plan.json"):
         try:
             lock = json.loads((study / "bundle.lock.json").read_text(encoding="utf-8"))
@@ -167,10 +177,6 @@ def judge_study(study: Path, rel: str, write: bool) -> tuple[str, str] | None:
         log = study.parent.parent / "log"
         corrected = any(_read_fm(p).get("at", "") > last
                         for p in log.glob(f"*__{study.name}__correction__*.md")) if log.is_dir() else False
-        attempts = study / "runs.jsonl"
-        if attempts.is_file() and any(json.loads(line).get("stage") == "evaluate"
-                                      for line in attempts.read_text(encoding="utf-8").splitlines() if line):
-            return "deny", "evaluation already started, use a new study"
         ledger = study / "ledger.jsonl"
         if ledger.is_file() and ledger.read_text(encoding="utf-8").strip():
             return "deny", "the ledger already holds numbers; a plan change now is a new study, not an amendment."

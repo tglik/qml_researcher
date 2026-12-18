@@ -64,12 +64,16 @@ class WorkspaceTest(unittest.TestCase):
         plan = json.loads((d / "plan.json").read_text())
         plan.update(pilot=[0], validation=[1], evaluation=[2, 3], settings={"rank": 4})
         plan["claims"]["primary"].update(endpoint="gain", rule="below 2 refutes", unit="points",
-                                         control="reference")
+                                         control="reference", reference=3,
+                                         decision={"test": "finite", "threshold": 2})
         (d / "plan.json").write_text(json.dumps(plan))
         driver = """import json
 cfg = json.load(open("config.json"))
-rows = [{"seed": i, "primary": {"value": i, "control": 1, "events": 1}} for i in cfg["seeds"]]
-json.dump(dict(config=cfg, rows=rows, known_answer=True, negative_control_detected=True),
+def gain(value, control):
+    return value - control
+rows = [{"seed": i, "primary": {"value": i, "control": 1, "signal": i, "events": [i >= 0]}} for i in cfg["seeds"]]
+fixtures = {"primary": {"actual": gain(4, 1), "broken": gain(4, 0)}}
+json.dump(dict(config=cfg, rows=rows, fixtures=fixtures),
           open("outputs/result.json", "w"))
 """
         for stage in ("pilot", "evaluate"):
@@ -77,7 +81,9 @@ json.dump(dict(config=cfg, rows=rows, known_answer=True, negative_control_detect
         (d / "audit/check.py").write_text("""import json
 rows = json.load(open("raw.json"))["rows"]
 mean = sum(r["primary"]["value"] - r["primary"]["control"] for r in rows) / len(rows)
-json.dump(dict(values={"primary":mean}, reference_passed=True), open("outputs/result.json","w"))
+counts = [int(r["primary"]["signal"] >= 0) for r in sorted(rows, key=lambda r: r["seed"])]
+json.dump(dict(values={"primary":mean}, references={"primary":sum([4, -1])},
+               events={"primary":counts}), open("outputs/result.json","w"))
 """)
 
     def run_stage(self, sid, stage, ok=True):
@@ -229,8 +235,10 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         self.fill(d)
         script = d / "code/pilot.py"
         original = script.read_text()
-        for a, b, msg in [('"events": 1', '"events": 0', "insufficient events"),
-                          ("negative_control_detected=True", "negative_control_detected=False", "negative_control"),
+        for a, b, msg in [('"events": [i >= 0]', '"events": [False]', "insufficient events"),
+                          ("gain(4, 0)", "gain(4, 1)", "negative control"),
+                          ("gain(4, 1)", "gain(4, 2)", "known answer"),
+                          ('"events": [i >= 0]', '"events": 1', "boolean trace"),
                           ("rows=rows", "rows=rows+rows", "one row"),
                           ('"control": 1', '"bad": 1', "paired control"),
                           ('"value": i', '"value": float("nan")', "nonfinite")]:
@@ -245,7 +253,8 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         sid, d = self.start()
         self.lock(sid, d)
         script = d / "code/evaluate.py"
-        script.write_text(script.read_text().replace('"events": 1', '"events": 0'))
+        script.write_text(script.read_text().replace('"signal": i, "events": [i >= 0]',
+                                                     '"signal": -i, "events": [-i >= 0]'))
         self.run_stage(sid, "pilot")
         self.prepare(sid, d)
         self.assertIn("insufficient activation", self.release(sid))
@@ -254,10 +263,13 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         data["claims"]["primary"]["status"] = "inconclusive"
         data["outcome"] = "mixed"
         p.write_text(json.dumps(data))
+        self.assertIn("outcome inconclusive", self.ws("review", sid, ok=False))
+        data["outcome"] = "inconclusive"
+        p.write_text(json.dumps(data))
         (d / "RESULT.md").write_text("No eligible events, contrast inconclusive.")
         self.audit(sid, d)
         self.assertIn("outcome", self.release(sid))
-        self.release(sid, ok=True, outcome="mixed")
+        self.release(sid, ok=True, outcome="inconclusive")
         (d / "RESULT.md").write_text("changed")
         self.assertIn("changed", self.ws("verify", sid, ok=False))
 
@@ -269,6 +281,12 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         checker.write_text(checker.read_text().replace('":mean', '":99'))
         self.assertIn("outside locked tolerance", self.run_stage(sid, "check", ok=False))
         self.assertIn("failed or stale", self.release(sid))
+        denied = self.ws("run", sid, "check", "--by", "critic-b", ok=False)
+        self.assertIn("critic", denied)
+
+    def test_failed_attempt_is_retained(self):
+        sid, d = self.start()
+        self.lock(sid, d)
         (d / "code/evaluate.py").write_text("print('no output')")
         self.run_stage(sid, "pilot")
         self.assertIn("result.json", self.run_stage(sid, "evaluate", ok=False))
@@ -277,6 +295,159 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         self.assertEqual(last["exit_code"], 0)
         self.assertIn("failed or stale", self.release(sid))
         self.assertEqual(self.hook("Edit", {"file_path": str(d / "runs" / last["id"] / "stdout.txt")}), "deny")
+
+    def test_success_cannot_be_replaced_by_a_better_run(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.prepare(sid, d)
+        for rel in ["code/evaluate.py", "inputs/new.csv", "code", "inputs", "plan.json"]:
+            self.assertEqual(self.hook("Edit", {"file_path": str(d / rel)}), "deny")
+        self.assertEqual(self.hook("Bash", {"command": f"echo x > {d}/inputs/data.csv"}), "deny")
+        src = d / "code/evaluate.py"
+        orig = src.read_text()
+        src.write_text(orig.replace('"value": i', '"value": i+2'))
+        self.assertIn("already started", self.run_stage(sid, "pilot", ok=False))
+        self.assertIn("source", self.run_stage(sid, "evaluate", ok=False))
+        self.assertIn("source", self.ws("review", sid, ok=False))
+        src.write_text(orig)
+        self.assertIn("use replay", self.run_stage(sid, "evaluate", ok=False))
+        self.ws("review", sid)
+        # A pre-existing extra successful receipt must also fail readback.
+        receipts = d / "runs.jsonl"
+        first = next(r for r in receipts.read_text().splitlines() if json.loads(r)["stage"] == "evaluate")
+        with receipts.open("a") as log:
+            print(first, file=log)
+        self.assertIn("already evaluated", self.ws("review", sid, ok=False))
+
+    def test_retry_requires_original_inputs_even_after_crash(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        src = d / "code/evaluate.py"
+        src.write_text("import os\nif os.getenv('TOY_CRASH'): raise SystemExit(17)\n" + src.read_text())
+        self.run_stage(sid, "pilot")
+        self.env["TOY_CRASH"] = "1"
+        self.assertIn("exited 17", self.run_stage(sid, "evaluate", ok=False))
+        del self.env["TOY_CRASH"]
+        path = d / "inputs/data.csv"
+        self.assertEqual(self.hook("Write", {"file_path": str(path)}), "deny")
+        path.write_text("new data")
+        self.assertIn("source", self.run_stage(sid, "evaluate", ok=False))
+        path.unlink()
+        self.assertIn("already started", self.run_stage(sid, "pilot", ok=False))
+        self.prepare(sid, d)
+        self.audit(sid, d)
+        self.release(sid, ok=True)
+        self.assertEqual(len((d / "ledger.jsonl").read_text().splitlines()), 1)
+
+    def test_independent_checks_and_contradictory_conclusion(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.prepare(sid, d, "supported", "supported")
+        self.assertIn("contradicts", self.ws("review", sid, ok=False))
+        checker = d / "audit/check.py"
+        original = checker.read_text()
+        for old, new, reason in [("sum([4, -1])", "42", "outside locked tolerance"),
+                                 ('":counts', '":[0, 2]', "event counts")]:
+            checker.write_text(original.replace(old, new))
+            self.assertIn(reason, self.run_stage(sid, "check", ok=False))
+
+    def test_only_supplementary_attachments_can_be_absent(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        src = d / "code/evaluate.py"
+        src.write_text(src.read_text() + "\nfrom pathlib import Path\n"
+                       "a = Path('outputs/attachments')\na.mkdir()\n(a/'extra.bin').write_bytes(b'abc')\n")
+        self.run_stage(sid, "pilot")
+        rid = self.prepare(sid, d)
+        self.audit(sid, d)
+        self.release(sid, ok=True)
+        out = d / "runs" / rid / "outputs"
+        attachment = out / "attachments/extra.bin"
+        attachment.unlink()
+        self.assertIn("absent and unverified", self.ws("verify", sid))
+        self.assertIn("missing", self.ws("verify", sid, "--require-attachments", ok=False))
+        attachment.write_bytes(b"changed")
+        self.assertIn("changed", self.ws("verify", sid, ok=False))
+        attachment.write_bytes(b"abc")
+        self.ws("verify", sid, "--require-attachments")
+        (out / "result.json").unlink()
+        self.assertIn("missing", self.ws("verify", sid, ok=False))
+
+    def test_outcomes_without_an_informative_claim(self):
+        from lab.tools.workspace import study_outcome
+        for statuses in [{"invalid"}, {"inconclusive"}, {"observed"}, {"invalid", "observed"}]:
+            self.assertEqual(study_outcome(statuses), "inconclusive")
+        self.assertEqual(study_outcome({"null"}), "null")
+        self.assertEqual(study_outcome({"supported", "invalid"}), "mixed")
+        self.assertEqual(study_outcome({"refuted", "supported"}), "mixed")
+
+    def test_bounded_intervals_and_equivalence(self):
+        from lab.tools import study_evidence as ev
+        from lab.tools.common import LabError
+        rule = dict(test="equivalence", bounds=[-1, 1], alpha=0.05, margin=0.2)
+        def estimate(x, n):
+            return ev.decision_metrics("gain", rule, [x] * n, x)
+        wide = estimate(0, 10)
+        self.assertEqual(wide["decision"], "inconclusive")
+        self.assertLess(wide["interval"][0], -0.2)
+        self.assertEqual(estimate(0, 400)["decision"], "supported")
+        self.assertEqual(estimate(0.5, 400)["decision"], "refuted")
+        with self.assertRaisesRegex(LabError, "outside locked bounds"):
+            estimate(2, 5)
+        rule.update(test="above", threshold=0)
+        self.assertEqual(estimate(0.4, 400)["decision"], "supported")
+        self.assertEqual(estimate(-0.4, 400)["decision"], "refuted")
+        self.assertEqual(estimate(0, 400)["decision"], "inconclusive")
+
+    def test_interval_overlapping_zero_cannot_establish_equivalence(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.ws("post", "correction", "--study", sid, "--by", "author-a", "--body", "Test equivalence")
+        plan = json.loads((d / "plan.json").read_text())
+        plan["claims"]["primary"].update(rule="Equivalence within 0.1",
+            decision=dict(test="equivalence", margin=0.1, bounds=[-3, 3], alpha=0.05))
+        (d / "plan.json").write_text(json.dumps(plan))
+        self.run_stage(sid, "pilot")
+        self.ws("amend", sid, "--by", "author-a", "--reason", "predeclare margin")
+        self.prepare(sid, d, "supported", "supported")
+        row = json.loads((d / "ledger.jsonl").read_text())
+        self.assertEqual(row["interval"], [-3, 3])
+        self.assertEqual(row["decision"], "inconclusive")
+        self.assertIn("contradicts", self.ws("review", sid, ok=False))
+
+    def test_per_claim_seeds_are_exact_and_replayed(self):
+        from lab.tools import study_evidence as ev
+        from lab.tools.common import LabError
+        _, d = self.start()
+        self.fill(d)
+        path = d / "plan.json"
+        p = json.loads(path.read_text())
+        c = p["claims"]["primary"]
+        c["seeds"] = {"evaluation": [2]}
+        p["claims"]["fixture"] = dict(c, kind="identity", seeds={"evaluation": [3]}, min_events=0)
+        del p["claims"]["fixture"]["decision"]
+        path.write_text(json.dumps(p))
+        p = ev.plan(d)
+        config = ev.configuration(p, "evaluate")
+        self.assertEqual(config["claim_seeds"], {"primary": [2], "fixture": [3]})
+        rows = [dict(seed=2, primary=dict(value=4, control=1, events=[True, False])),
+                dict(seed=3, fixture=dict(value=5, events=[]))]
+        result = dict(config=config, rows=rows)
+        measured = ev.score(p, result, "evaluate")
+        self.assertEqual(measured["primary"]["n"], 1)
+        self.assertEqual(measured["fixture"]["value"], 5)
+        ev.compare_rows(p, result, result)
+        changed = json.loads(json.dumps(result))
+        changed["rows"][0]["primary"]["events"].reverse()
+        with self.assertRaisesRegex(LabError, "event trace"):
+            ev.compare_rows(p, result, changed)
+        rows[0]["fixture"] = rows[1]["fixture"]
+        with self.assertRaisesRegex(LabError, "assigned claim seeds"):
+            ev.score(p, result, "evaluate")
+        p["claims"]["primary"]["seeds"]["evaluation"] = [0]
+        path.write_text(json.dumps(p))
+        with self.assertRaisesRegex(LabError, "unique subset"):
+            ev.plan(d)
 
     def test_narrowed_scope_is_not_silently_lost(self):
         path = self.root / "indexes/backlog/candidates.jsonl"
@@ -295,18 +466,24 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         self.lock(sid, d)
         script = d / "code/evaluate.py"
         original = script.read_text()
-        for text, msg in [(original.replace("rows=rows", "rows=rows[:1]"), "one row"),
-                          (original.replace('config=cfg', 'config={}'), "configuration")]:
-            script.write_text(text)
-            self.run_stage(sid, "pilot")
-            self.assertIn(msg, self.run_stage(sid, "evaluate", ok=False))
+        script.write_text(original.replace("rows=rows", "rows=rows[:1]"))
+        self.run_stage(sid, "pilot")
+        self.assertIn("one row", self.run_stage(sid, "evaluate", ok=False))
+
+    def test_stale_configuration(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        script = d / "code/evaluate.py"
+        script.write_text(script.read_text().replace("config=cfg", "config={}"))
+        self.run_stage(sid, "pilot")
+        self.assertIn("configuration", self.run_stage(sid, "evaluate", ok=False))
 
     def test_explicit_disposition_and_verified_learning(self):
         sid, d = self.start()
         self.lock(sid, d)
-        self.prepare(sid, d, "inconclusive", "mixed")
+        self.prepare(sid, d, "inconclusive", "inconclusive")
         self.audit(sid, d)
-        self.release(sid, ok=True, outcome="mixed")
+        self.release(sid, ok=True, outcome="inconclusive")
         def learn(*args):
             return subprocess.run([sys.executable, "-m", "lab.tools.backlog", "learn", sid, *args],
                                   cwd=REPO, env=self.env, capture_output=True, text=True)
@@ -323,7 +500,7 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         from lab.tools import study_evidence as ev
         from lab.tools.common import LabError
         p = dict(claims={"score": dict(kind="identity", atol=0)})
-        rows = [dict(seed=i, score=dict(events=1, value=i)) for i in (1, 2)]
+        rows = [dict(seed=i, score=dict(events=[True], value=i)) for i in (1, 2)]
         swapped = [dict(seed=3-r["seed"], score=r["score"]) for r in rows]
         with self.assertRaisesRegex(LabError, "replay value changed"):
             ev.compare_rows(p, dict(rows=rows), dict(rows=swapped))

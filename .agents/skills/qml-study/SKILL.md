@@ -61,7 +61,9 @@ Use the approved scope copied by the workspace. Return a legacy narrowed record 
 if it has no approved claim. Never reconstruct the scientific question from a ranking note.
 Read [the execution contract](../../../docs/lab/components/C16_evidence.md) before writing code.
 Fill the prediction, disproof, plan and budget in `STUDY.md` and the template in `plan.json`.
-Name the experimental unit, controls, independent splits, configuration, tolerance, activation
+Declare a numeric reference fixture per claim and a locked decision rule for each contrast.
+Use claim-specific seed subsets for separate experiments. Name the experimental unit,
+controls, independent splits, configuration, tolerance, activation
 event, uncertainty procedure and decision rule for every endpoint. Specify the tuning budget
 and selection metric for each arm. A negative result is useful only if the test could have
 distinguished the alternatives. For a bet, use its cheapest fatal test.
@@ -103,9 +105,11 @@ Use the returned run ID. Check raw rows, rates and paired seed differences. The 
 ledger entries. Never type a metric or command into the ledger. Include supporting statistics,
 confidence intervals, event denominators and per-seed diagnostics in the raw output for audit.
 Post a correction for bugs or a retry and explain how earlier attempts affect interpretation.
-After a source edit repeat the pilot. Before the first evaluation attempt, a plan amendment needs
+Before evaluation repeat the pilot after a source edit. Amending the locked plan needs
 a posted correction, revised plan, new pilot and `WS amend`. Once evaluation starts, preserve
-the original plan. Record inactive comparisons as inconclusive. Put post-hoc tests in a linked
+both plans, code and inputs. Never rerun the pilot. Retry only recorded failures with unchanged
+sources. After success only independent replay is allowed. Record inactive comparisons as
+inconclusive. Put post-hoc tests in a linked
 exploratory study and reserve fresh data for confirmation.
 
 ## Phase 4 — Objections as code
@@ -126,11 +130,14 @@ including limits and the disposition of the source candidate before audit.
 
 ## Phase 5 — Independent verification and audit
 
-Use a fresh auditor with the verdict-auditor brief. Start from the locked plans and raw data.
+Use a fresh auditor distinct from the author and every critic, with the verdict-auditor brief.
+Start from the locked plans and raw data.
 Record an independent interpretation before reading the proposed result. Recompute all locked
 metrics and independently implement a decisive mathematical operation or reference check in
 `audit/check.py`. Use a distinct calculation and compare the actual driver on at least one
-informative case. Inspect branch coverage, invariant violations, retries and controls.
+informative case. Return independently derived fixture answers, per-seed counts and reductions.
+Check the trace against actual opportunities. Inspect interval assumptions, branch coverage,
+invariant violations, retries and controls.
 
 ```
 WS run <sid> replay --by <auditor>
@@ -145,8 +152,13 @@ the issue and correction before re-review. A sound study may reach an inconclusi
 
 ## Phase 6 — Release (author)
 
+If no claim is supported, refuted or null, choose inconclusive. Reserve mixed for differing
+claim statuses with at least one supported, refuted or null. Preserve individual statuses.
+Keep core data in Git. Archive optional `outputs/attachments/` separately when needed and
+run `WS verify <sid> --require-attachments` after restoring them.
+
 ```
-WS release <sid> --by <author> --outcome supported|refuted|null|mixed [--cost-usd <x>]
+WS release <sid> --by <author> --outcome supported|refuted|null|mixed|inconclusive [--cost-usd <x>]
 WS verify <sid>
 ```
 
@@ -172,7 +184,7 @@ show, and what it means for the source candidate (next step, kill, or narrow). P
 when the runtime reports spend. Then feed the verdict into the backlog (C17,
 `docs/lab/components/C17_learning_updates.md`): rules, not a score formula.
 ```
-python -m lab.tools.backlog learn <sid> [--disposition keep|close]  # choose for mixed/null
+python -m lab.tools.backlog learn <sid> [--disposition keep|close]  # choose for mixed/null/inconclusive
 ```
 A kept candidate can be revisited explicitly with `WS new` on the agenda. Only a refutation
 adds a strike. When closing a candidate, `learn` prints the siblings and the direction that now have a review due. The next `/qml-ingest`

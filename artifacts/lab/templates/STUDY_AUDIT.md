@@ -15,7 +15,8 @@ Identify the evaluation, replay and independent check run IDs and any failed att
 
 <Inspect the actual driver and scorer. Which branches ran? Check invariant violations,
 leakage, stale input, seeds, tuning budgets, controls and the deliberate negative control.
-Describe your independent reference computation and where it could share the same error.>
+Show the fixture calculation and the per-seed counts reconstructed independently. Check
+the interval assumptions, the locked decision and where the checker could share an error.>
 
 ## Numbers against files
 

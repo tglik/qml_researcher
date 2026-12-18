@@ -491,7 +491,7 @@ def start_order(cs: list[dict], direction: str | None, ls: list[dict] | None = N
 LINE_STATUS = ("open", "paused")
 STRIKES_TO_PAUSE = 2
 REVIEW_EFFECTS = ("kills", "weakens", "strengthens", "none")
-STUDY_VERDICTS = ("supported", "refuted", "null", "mixed")
+STUDY_VERDICTS = ("supported", "refuted", "null", "mixed", "inconclusive")
 
 
 def load_lines() -> list[dict]:
@@ -612,11 +612,11 @@ def cmd_learn(a) -> None:
     if st.get("claims"):
         c["evidence"][-1]["claims"] = st["claims"]
         c["evidence"][-1]["scope"] = st["scope"]
-        if verdict in ("mixed", "null") and a.disposition is None:
-            raise LabError("mixed/null evidence needs --disposition keep|close")
+        if verdict in ("mixed", "null", "inconclusive") and a.disposition is None:
+            raise LabError("mixed/null/inconclusive evidence needs --disposition keep|close")
         if a.disposition == "keep":
-            if verdict not in ("mixed", "null") or c.get("stage") == "closed":
-                raise LabError("keep is for an open candidate with mixed/null evidence")
+            if verdict not in ("mixed", "null", "inconclusive") or c.get("stage") == "closed":
+                raise LabError("keep is for an open candidate with mixed/null/inconclusive evidence")
             c["history"].append({"at": now(), "stage": c["stage"], "study": a.sid, "verdict": verdict})
             save_candidates(cs)
             print(f"{a.sid} evidence recorded. {c['id']} stays open for a revised study.")

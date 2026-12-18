@@ -40,7 +40,9 @@ measures opportunities to observe a mechanism, never the number of wins.
       "kind": "contrast", "endpoint": "held-out score", "unit": "points",
       "control": "same update frequency with randomized decisions",
       "reduce": "mean", "atol": 1e-9, "min_events": 1,
-      "rule": "Require mean gain above 0.05 and paired lower confidence bound above zero"
+      "reference": 0.25,
+      "rule": "Require the lower bound on mean gain to exceed 0.05",
+      "decision": {"test": "above", "bounds": [-1, 1], "threshold": 0.05, "alpha": 0.05}
     }
   }
 }
@@ -53,7 +55,41 @@ and sum. Use `identity` for direct values, `contrast` for paired differences (va
 control) and `exploratory` for post-hoc observations. Min events can be zero for an identity
 or exploration. A contrast requires at least one event. For a conditional recovery rate,
 record eligibility and recovered counts separately. Give the auditor the raw joint rows.
-Complex statistics and intervals require independent calculation and prose review.
+Use a numeric `reference` for each claim. It is the expected result of a small,
+deterministic example specified in the readable plan and available under `inputs/`.
+Do not include the answer in driver inputs.
+
+For multiple experiments set `seeds` inside a claim, for example
+`{"pilot":[0],"evaluation":[2]}`. Each list must be a unique, nonempty subset of the
+corresponding global split. Omitted lists use the full split. Cover every global seed
+at least once. Overlap between claims in one split is allowed. If any claim sets
+`seeds`, the runtime config includes `claim_seeds` mapping every claim to its IDs for
+that stage. The shared entry point can dispatch different experiments to separate helpers.
+For each seed emit exactly the assigned claims. Put ancillary diagnostics in separate files.
+
+### Decisions for paired contrasts
+
+Every contrast needs a machine-readable `decision`. Omit it for identities and
+exploratory endpoints. The auditor still reviews their interpretation. Choose a rule
+before seeing the evaluation data.
+
+- For a fixed, exhaustively enumerated benchmark use `{"test":"finite","threshold":2}`.
+  The chosen reduction must strictly exceed the threshold for support. At or below the
+  threshold refutes that finite claim. No population inference follows.
+- For independent bounded paired differences, `above` uses the arithmetic mean. Lock the
+  theoretical lower and upper bounds on each difference and a two-sided `alpha` in (0,1).
+  The interval uses the Hoeffding radius
+  `(upper - lower) * sqrt(log(2/alpha) / (2*n))` clipped to the possible mean range.
+  A lower endpoint above the threshold supports the claim. An upper endpoint at or
+  below it refutes it. Overlap permits null or inconclusive.
+- For equivalence replace the decision above with, for example,
+  `{"test":"equivalence","bounds":[-1,1],"margin":0.1,"alpha":0.05}`.
+  Support requires the whole interval strictly within the symmetric margin. An interval
+  wholly outside the margin refutes equivalence. Otherwise report inconclusive.
+- The engine rejects differences outside the specified bounds. It allows a more cautious
+  inconclusive or invalid disposition. It cannot check independence, valid a priori bounds,
+  power, or multiplicity. The auditor must verify those assumptions. Use separate studies
+  or exploratory reporting for designs that need other inference methods.
 
 Write trusted Python entry points under the study folder. Each invocation gets a fresh working
 directory with copies of `code/`, `inputs/`, its resolved `config.json` and an empty
@@ -71,31 +107,38 @@ Declare small data snapshots or versioned external data manifests under `inputs/
 | `WS run SID check --by auditor-d` | `audit/check.py` | `raw.json` from the current evaluation |
 
 Pilot and evaluation write `outputs/result.json`. Report the settings actually used by the
-driver. Each row needs a finite numeric value and a nonnegative integer event count for
-each named claim. A contrast also needs its paired control. For example, an evaluation
+driver. Each assigned claim needs a finite numeric value and a boolean `events` array,
+one entry per opportunity in execution order. The runner sums the true entries.
+Use an empty array for zero opportunities. A contrast also needs its paired control. For example, an evaluation
 under the plan above could return the following data.
 
 ```json
 {
   "config": {"seeds": [2, 3], "validation": [1], "settings": {"batch": 256, "threshold": 4}},
   "rows": [
-    {"seed": 2, "gain": {"value": 3.0, "control": 2.8, "events": 5}},
-    {"seed": 3, "gain": {"value": 2.0, "control": 2.1, "events": 3}}
+    {"seed": 2, "gain": {"value": 3.0, "control": 2.8, "events": [true, false, true]}},
+    {"seed": 3, "gain": {"value": 2.0, "control": 2.1, "events": [false, true]}}
   ]
 }
 ```
 
-The pilot must additionally return `known_answer: true` and `negative_control_detected: true`
-as JSON booleans after actually checking those conditions. Save their diagnostics. These are
-script assertions whose implementation the auditor must inspect. Test both branches and
-check invariants on each update, including initialization. Gather natural activation counts
-separately from forced cases. A pilot with insufficient events cannot be locked. A later
-evaluation with too few events can only yield inconclusive or invalid for that claim.
+The pilot must also return `"fixtures":{"gain":{"actual":0.25,"broken":0.75}}` in
+the same result object. Run the actual driver and a deliberately corrupted variant on the
+declared case. The first measurement must match the planned reference within `atol` and
+the second must fall outside it. Retain diagnostics and inspect the code that produced
+both. Never count forced activations toward the natural pilot event floor. A pilot with
+insufficient events cannot lock. Too few events in evaluation limits that claim to
+inconclusive or invalid.
 
 Use the announcement, critique and response steps in the workflow. Lock after a successful
 pilot. Before the first evaluation attempt, a change to either plan requires a correction,
 a new pilot and `WS amend`. A code change also invalidates the pilot. Rerun dependent stages.
-Once an evaluation has started, even a failed one, never amend its plan. For an inactive
+The runner reserves `runs/evaluation-N.json` before launching a process. From that
+point both plans, the pilot, code and inputs are frozen, including after a failed attempt.
+Retry a recorded failure with identical sources and inputs only. After a success use
+replay. An interrupted reservation with no receipt blocks the study. Preserve it and
+use a fresh agenda candidate with a recorded link to the failed attempt. Keep the original
+locked record intact. For an inactive
 evaluation, report the inconclusive result and preserve it. Use `WS new --from CID --by author-a
 --follow-up SID` for a linked question on the agenda. Mark post-hoc claims exploratory.
 A linked confirmation requires evaluation seeds disjoint from all splits of its direct
@@ -106,8 +149,8 @@ v2 parent. The investigator must also check other earlier datasets and legacy re
 The runner prints an attempt ID. It records source and input hashes, configuration, clock
 times, exit status, platform, Python, package versions, Git revisions where available,
 output hashes and the parent evaluation. Attempt metadata goes into `runs.jsonl`. Standard
-streams, config and outputs stay under `runs/<id>/`. Failures stay visible. A newer failed
-attempt cannot silently fall back to a previous success. Use a correction post to explain
+streams, config and outputs stay under `runs/<id>/`. Failures stay visible. Review rejects multiple
+successful evaluations, changed inputs and missing or incomplete attempt records. Use a correction post to explain
 a retry. Keep original code revisions in source control for historical reconstruction.
 
 Write all objection scripts before executing them. Adding or editing one changes the objection
@@ -121,16 +164,20 @@ Effects are upholds, narrows, invalidates or overturns. Respond to adverse effec
 is no applicable executable challenge, explain why in `no_objection_reason` in `claims.json`.
 The auditor's separate check reads the raw rows, independently recomputes every locked
 endpoint and tests a decisive operation against a reference. Its result might be
-`{"reference_passed":true,"values":{"gain":0.05}}`. Replay compares individual arm values,
-event counts and reductions within the locked absolute tolerance. The check independently
-compares reductions. Always inspect whether either script imports the answer.
+`{"references":{"gain":0.25},"values":{"gain":0.05},"events":{"gain":[2,1]}}`.
+Compute the fixture reference independently from the fixture inputs. Derive counts for
+each assigned seed in increasing order from underlying observations or an independent
+reconstruction of the event condition. Replaying the driver checks both arm values
+within tolerance and the entire ordered boolean trace exactly. Repeating incorrect
+instrumentation can still reproduce the wrong trace. The auditor must inspect this code
+and check that the independent implementation cannot import or copy the answer.
 
 The author stages `RESULT.md` and a `claims.json` file. Reference the current evaluation ID.
 
 ```json
 {
   "run": "<evaluation ID>",
-  "outcome": "mixed",
+  "outcome": "inconclusive",
   "claims": {
     "gain": {
       "status": "inconclusive",
@@ -141,8 +188,8 @@ The author stages `RESULT.md` and a `claims.json` file. Reference the current ev
 }
 ```
 
-A unanimous supported, refuted or null verdict gives that outcome. Other combinations
-yield mixed. Observed, inconclusive and invalid are separate claim statuses. An invalidating
+A unanimous supported, refuted or null verdict gives that outcome. If no claim has
+one of those three statuses the outcome is inconclusive. Other combinations yield mixed. Observed, inconclusive and invalid are separate claim statuses. An invalidating
 objection requires invalid. Exploratory observations cannot count as support or refutation.
 A valid null means the planned analysis detected no effect at this power. Equivalence needs
 a predeclared margin and its own analysis.
@@ -150,14 +197,26 @@ a predeclared margin and its own analysis.
 1. Run `WS review SID`. It rechecks the current sources, receipts, measurements, objections
    and decisions. The digest covers the study files except the independent audit and caches.
 2. The auditor reconciles the evidence and reviewed result, then fills `AUDIT.md` using
-   the audit template and this digest. The checker and replay actor must be this auditor.
-3. Run `WS release SID --by author-a --outcome mixed` with the reviewed outcome. It publishes
+   the audit template and this digest. The checker and replay actor must be this auditor, distinct from the author and critics.
+3. Run `WS release SID --by author-a --outcome inconclusive` with the reviewed outcome. It publishes
    the staged text and checks the final state and manifest. Run `WS verify SID` again in a
-   clean checkout of the artifacts. Include every listed file in the artifacts commit.
-4. For mixed or null v2 results specify `backlog learn SID --disposition keep|close`. A kept
+   clean checkout of the artifacts. Commit all required files, including run reservations.
+4. For mixed, null or inconclusive v2 results specify `backlog learn SID --disposition keep|close`. A kept
    candidate retains its evidence and can be studied again explicitly. A strike requires a
    refutation. To attach evidence to a sibling tagged later, use `backlog review CID --link`
    with the normal study, effect, explanation and rescore requirements.
+
+## Large supplementary files
+
+Write optional figures, diagnostics or checkpoints under `outputs/attachments/` only.
+Keep every input and result needed to reconstruct a claim in the verified core.
+At release all files must be present. The state and bundle manifest record each attachment
+path and SHA-256. Archive large attachments separately before omitting them from Git.
+Record their retrieval location in the reviewed result. An ordinary `WS verify SID` checks
+the core, reports missing attachments as unverified and rejects changed files, including
+present attachments. Restore the attachments at the recorded paths and run
+`WS verify SID --require-attachments` for full verification. Backlog learning verifies
+the core and any present attachments. The tool does not upload or retrieve files.
 
 ## Trust boundary
 
