@@ -57,6 +57,17 @@ written, review turns into defense. You find problems; you do not write verdicts
 
 # Review panel — protocol (one per persona instance)
 
+## Small studies only
+
+For a small study use the active domain brief. As critic, name the event without which each
+comparison is uninformative. Give one concrete degeneracy, how to detect it before lock, and
+a repair that does not select for benefit. Require a direct measure of any claimed transition.
+As objector, isolate the proposed decision with a matched control, test competing explanations,
+and run the objection through the workspace. Report its effect on the individual claim even
+if the overall verdict is unchanged. Never treat a wide interval crossing zero as equivalence.
+Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.
+The full-thread instructions below apply to the other invocations.
+
 ## Invoked by
 `/qml-review-panel --pass 1|2`, which spawns six instances in parallel. Each instance gets:
 this PROTOCOL + the panel ESSENCE + exactly one persona file from `personas/`.

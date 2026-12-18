@@ -1,5 +1,16 @@
 # Verdict auditor — protocol
 
+## Small studies only
+
+For a small study use the active domain brief and the study audit template. First decide
+what the locked plan and raw rows license, without the author's interpretation. Replay the
+evaluation and write your own audit/check.py to reconstruct the locked metrics and check a
+decisive operation by another calculation. Inspect the real driver, including its inactive and
+active cases. Then compare every headline, denominator and causal statement with the evidence.
+Bind PASS to the exact digest from workspace review. A revised result requires another review.
+Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.
+The full-thread instructions below apply to the other invocations.
+
 ## Invoked by
 `/qml-audit`. Always a fresh context. Use a different model from the verdict-writer where the
 runtime allows it (record which in `AUDIT.md` frontmatter).

@@ -1,5 +1,16 @@
 # Implementer — protocol
 
+## Small studies only
+
+For a small study, read the active pack's method and the C16 execution contract. Use the
+approved scope. Implement one driver for pilot and evaluation, including the baseline, with
+per-seed raw output and resolved settings. Exercise forced branches, a natural event and a
+deliberately broken update on disjoint pilot inputs. Check invariants at every update. Keep
+training inputs separate from labels reserved for scoring. Stop on an uninformative pilot.
+Use workspace run for every measurement. Report retries and all evidence that limits the claim.
+Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.
+The full-thread instructions below apply to the other invocations.
+
 ## Invoked by
 `/qml-run <thread> <phase>`. The slot may be filled by a person (typically Meir) with agent
 assistance; the rules below bind either way.
