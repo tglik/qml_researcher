@@ -12,8 +12,7 @@ those into pages people and agents can read.
 
 A study's page holds every agent that mentions the study id in a tool call or prompt. For the main
 agent of a session that ran several studies, only the span from the first to the last mention is
-kept. Each ledger number links to the tool call that produced it (the last matching command before
-the number was recorded). Full transcripts, when present, add the text and thinking between calls.
+kept. V2 ledger values show exact producer run IDs. Legacy rows use approximate command matching. Full transcripts, when present, add the text and thinking between calls.
 """
 from __future__ import annotations
 
@@ -194,6 +193,8 @@ def link_ledger(ledger: list[dict], agents: list[dict]) -> dict[str, str]:
                 calls.append((s.get("at") or "", norm_cmd(command_of(s["input"])), f"{a['anchor']}-{j}"))
     out = {}
     for e in ledger:
+        if e.get("run"):
+            continue  # v2 has an exact producer ID, even when the same command was retried
         want = norm_cmd(e.get("command", ""))
         if not want:
             continue
@@ -243,7 +244,7 @@ def _input_line(tool: str, inp) -> str:
 
 def render_md(data: dict) -> str:
     out = [f"# Traces for {data['sid']}", ""]
-    if not data["agents"]:
+    if not data["agents"] and not any(e.get("run") for e in data["ledger"]):
         out.append("No traces recorded for this study. Traces exist only for runs after the trace_capture hook was installed.")
         return "\n".join(out) + "\n"
     out.append("| Agent | Session | Steps | Full transcript | From | To |")
@@ -254,6 +255,9 @@ def render_md(data: dict) -> str:
     if data["ledger"]:
         out += ["", "## Ledger numbers and the calls that produced them", ""]
         for e in data["ledger"]:
+            if e.get("run"):
+                out.append(f"- `{e['id']}` = {e.get('value')} ← run `{e['run']}`")
+                continue
             out.append(f"- `{e['id']}` = {e.get('value')} ← {data['links'].get(e['id'], 'no matching call in the traces')}")
     for a in data["agents"]:
         out += ["", f"## {a['name']} ({a['anchor']})", ""]
@@ -292,7 +296,7 @@ def render_html(data: dict) -> str:
     sid = html.escape(data["sid"])
     out = [f"<!DOCTYPE html><html><head><meta charset='utf-8'><title>Traces {sid}</title><style>{CSS}</style></head><body>",
            f"<h1>Traces for {sid}</h1>"]
-    if not data["agents"]:
+    if not data["agents"] and not any(e.get("run") for e in data["ledger"]):
         out.append("<p>No traces recorded for this study. Traces exist only for runs after the trace_capture hook was installed.</p>")
         return "".join(out) + "</body></html>"
     out.append("<table><tr><th>Agent</th><th>Session</th><th>Steps</th><th>Full transcript</th><th>From</th><th>To</th></tr>")
@@ -306,6 +310,8 @@ def render_html(data: dict) -> str:
         for e in data["ledger"]:
             link = data["links"].get(e["id"])
             cell = f"<a href='#{link}'>{link}</a>" if link else "no matching call in the traces"
+            if e.get("run"):
+                cell = "run " + html.escape(e["run"])
             out.append(f"<tr><td>{html.escape(e['id'])}</td><td>{html.escape(_s(e.get('value')))}</td><td>{cell}</td></tr>")
         out.append("</table>")
     for a in data["agents"]:

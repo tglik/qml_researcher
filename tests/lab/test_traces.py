@@ -43,6 +43,15 @@ class TraceTest(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         return r
 
+    def test_run_ids_distinguish_retries_without_hook_events(self):
+        path = self.root / "workspace" / "studies" / SID / "ledger.jsonl"
+        path.write_text("".join(json.dumps(dict(id="gain", run=r, value=1)) + "\n" for r in ["first", "second"]))
+        for fmt in ("md", "html"):
+            self.traces("render", SID, "--format", fmt)
+            page = (self.sessions.parent / f"{SID}.{fmt}").read_text()
+            self.assertIn("first", page)
+            self.assertIn("second", page)
+
     def run_study(self):
         self.hook({"hook_event_name": "UserPromptSubmit", "prompt": f"run study {SID}"})
         self.hook({"hook_event_name": "PostToolUse", "tool_name": "Bash", "tool_use_id": "t1",

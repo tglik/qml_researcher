@@ -596,6 +596,9 @@ def cmd_learn(a) -> None:
     st = study_state(a.sid)
     if st.get("status") != "released":
         raise LabError(f"{a.sid} is {st.get('status')}; learn from released studies only")
+    if st.get("version") == 2:
+        from .workspace import verify
+        verify(a.sid)
     verdict = st.get("outcome")
     if verdict not in STUDY_VERDICTS:
         raise LabError(f"{a.sid} was released without an outcome; learn needs one of {STUDY_VERDICTS}")
@@ -606,6 +609,18 @@ def cmd_learn(a) -> None:
     released = st.get("released") or now()
     out = [f"{a.sid} ({verdict}) → {c['id']}"]
     c.setdefault("evidence", []).append({"study": a.sid, "verdict": verdict, "role": "tested", "at": now()})
+    if st.get("claims"):
+        c["evidence"][-1]["claims"] = st["claims"]
+        c["evidence"][-1]["scope"] = st["scope"]
+        if verdict in ("mixed", "null") and a.disposition is None:
+            raise LabError("mixed/null evidence needs --disposition keep|close")
+        if a.disposition == "keep":
+            if verdict not in ("mixed", "null") or c.get("stage") == "closed":
+                raise LabError("keep is for an open candidate with mixed/null evidence")
+            c["history"].append({"at": now(), "stage": c["stage"], "study": a.sid, "verdict": verdict})
+            save_candidates(cs)
+            print(f"{a.sid} evidence recorded. {c['id']} stays open for a revised study.")
+            return
     if c.get("stage") != "closed":
         rung = ((c.get("gate") or {}).get("value") or {}).get("rung") if verdict == "supported" else None
         c["outcome"] = {"furthest": "verdict", "rung": rung, "study": a.sid, "at": now()}
@@ -660,6 +675,16 @@ def cmd_learn(a) -> None:
 def cmd_review(a) -> None:
     cs = load_candidates()
     c = get(cs, a.cid)
+    if a.link:
+        st = study_state(a.study)
+        source = get(cs, st["from"])
+        if (st.get("status") != "released" or not c.get("line") or source.get("line") != c["line"]
+                or c["id"] == source["id"] or any(e["study"] == a.study for e in c.get("evidence") or [])):
+            raise LabError("link requires a released study of a distinct sibling with no existing evidence link")
+        if st.get("version") == 2:
+            from .workspace import verify
+            verify(a.study)
+        c.setdefault("review_due", []).append(a.study)
     if a.study not in (c.get("review_due") or []):
         raise LabError(f"{c['id']} has no review due for {a.study}")
     if a.effect not in REVIEW_EFFECTS:
@@ -901,6 +926,8 @@ def cmd_score(a) -> None:
     cs = load_candidates()
     c = get(cs, a.cid)
     g = c.setdefault("gate", {})
+    if a.approved_claim and (a.gate != "screen" or a.verdict != "narrowed"):
+        raise LabError("--approved-claim belongs to a narrowed screen")
     if a.gate == "novelty":
         if a.score is None or not 0 <= a.score <= 1:
             raise LabError("novelty needs --score in [0, 1]")
@@ -913,7 +940,11 @@ def cmd_score(a) -> None:
             raise LabError(f"screen needs --verdict {SCREEN}")
         if a.verdict == "killed" and not a.note:
             raise LabError("a screen kill needs --note naming the mechanism and the deciding gate")
+        if a.verdict == "narrowed" and not (a.approved_claim or "").strip():
+            raise LabError("a narrowed screen needs --approved-claim with the full scoped claim")
         g["screen"] = {"verdict": a.verdict, "gates": a.gates or "", "note": a.note or "", "at": now()}
+        if a.verdict == "narrowed":
+            g["screen"]["approved_claim"] = a.approved_claim.strip()
     elif a.gate == "value":
         if a.rung not in RUNGS or a.p is None or not 0 <= a.p <= 1:
             raise LabError("value needs --rung 1–6 and --p in [0, 1]")
@@ -1543,6 +1574,7 @@ def main() -> int:
     sc.add_argument("--score", type=float); sc.add_argument("--prior-exists", action="store_true")
     sc.add_argument("--evidence", nargs="*"); sc.add_argument("--verdict"); sc.add_argument("--gates")
     sc.add_argument("--rung", type=int); sc.add_argument("--p", type=float); sc.add_argument("--note")
+    sc.add_argument("--approved-claim")
     sc.add_argument("--answers"); sc.add_argument("--evidence-class")
     ln = sub.add_parser("lane"); ln.add_argument("cid"); ln.add_argument("--lane", required=True)
     ln.add_argument("--why", required=True); ln.add_argument("--by")
@@ -1568,7 +1600,9 @@ def main() -> int:
     llt.add_argument("--kill", required=True); llt.add_argument("--by", required=True)
     lsub.add_parser("list")
     le = sub.add_parser("learn"); le.add_argument("sid")
+    le.add_argument("--disposition", choices=("close", "keep"))
     rv = sub.add_parser("review"); rv.add_argument("cid"); rv.add_argument("--study", required=True)
+    rv.add_argument("--link", action="store_true", help="review a sibling tagged after release")
     rv.add_argument("--effect", required=True); rv.add_argument("--why", required=True); rv.add_argument("--by")
     a = ap.parse_args()
     if a.cmd == "validate":
