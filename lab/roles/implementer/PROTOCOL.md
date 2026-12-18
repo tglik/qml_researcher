@@ -8,6 +8,9 @@ per-seed raw output and resolved settings. Exercise forced branches, a natural e
 deliberately broken update on disjoint pilot inputs. Check invariants at every update. Keep
 training inputs separate from labels reserved for scoring. Record numeric fixture outputs
 for both the real and broken update, and a boolean trace of natural event opportunities.
+Run workspace feasibility before the pilot. Keep each identity's evaluation target and
+tolerance separate from the pilot reference. Report the computed verdict unless a verified
+narrowing or invalidation on the same claim applies. Cite its run ID in `objection_run`.
 Freeze code and inputs at the first evaluation attempt. Retry only recorded failures with
 identical sources. Use replay after a success. Stop on an uninformative pilot.
 Use workspace run for every measurement. Report retries and all evidence that limits the claim.

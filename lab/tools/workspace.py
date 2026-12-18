@@ -378,6 +378,7 @@ def check_preflight(d: Path, st: dict) -> None:
             previous = ev.obj(prior)
             seen = {seed for role in ("pilot", "validation", "evaluation") for seed in previous[role]}
             ev.require(seen.isdisjoint(p["evaluation"]), "confirmation needs fresh evaluation seeds")
+    ev.feasibility(p)
     ev.record(d, "pilot", ev.digest(plan_hash(d)))
 
 
@@ -424,7 +425,9 @@ def cmd_run(sid: str, stage: str, by: str, script: str | None = None) -> dict:
     return run
 
 
-def check_objections(d: Path, parent: dict, claims: dict) -> None:
+def check_objections(d: Path, parent: dict, claims: dict, author: str) -> dict:
+    """Return only current executed effects, indexed by claim and run ID."""
+    effects = {name: {} for name in claims["claims"]}
     rows = [o for o in read_jsonl(d / "objections.jsonl") if o["parent"] == parent["id"]]
     attempts = [r for r in ev.records(d) if r["stage"] == "objection" and r["parent"] == parent["id"]]
     latest = {r["entry"]: r for r in attempts}
@@ -441,11 +444,25 @@ def check_objections(d: Path, parent: dict, claims: dict) -> None:
         ev.require(row and row["script"] == script and row["sha256"] == sha256_file(d / script)
                    and row["effect"] == result["effect"] and row["claim"] == result["claim"],
                    f"objection changed: {script}")
+        ev.require(run["by"] != author and row["by"] == run["by"],
+                   f"objection must be independent: {script}")
+        effects[result["claim"]][run["id"]] = result["effect"]
         if result["effect"] != "upholds":
             claim = claims["claims"][result["claim"]]
             ev.require(ev.words(claim.get("response")), f"respond to objection {script}")
-            if result["effect"] == "invalidates":
-                ev.require(claim["status"] == "invalid", f"{script} invalidated this measurement")
+    return effects
+
+
+def verdict_for(row, claim, effects):
+    """A valid invalidation takes precedence over a scope restriction on the same claim."""
+    for effect, status in (("invalidates", "invalid"), ("narrows", "inconclusive")):
+        if effect in effects.values():
+            cited = claim.get("objection_run")
+            ev.require(isinstance(cited, str) and effects.get(cited) == effect,
+                       f"{row['id']}: cite the current {effect} objection_run")
+            return status
+    ev.require("objection_run" not in claim, f"{row['id']}: no qualifying objection for this claim")
+    return row["decision"]
 
 
 def study_outcome(statuses):
@@ -473,23 +490,19 @@ def review(sid: str) -> tuple[str, dict, str]:
     claims = report.get("claims")
     ev.require(report.get("run") == run["id"] and isinstance(claims, dict)
                and claims.keys() == p["claims"].keys(), "report every claim for the current run")
-    for row in actual:
-        key = row["id"]
-        spec, claim = p["claims"][key], claims[key]
+    for key, claim in claims.items():
         ev.require(isinstance(claim, dict) and claim.get("status") in ev.VERDICTS
                    and ev.words(claim.get("reason")), f"{key}: need a verdict and reason")
-        if row["events"] < spec["min_events"]:
-            ev.require(claim["status"] in ("inconclusive", "invalid"), f"{key}: insufficient activation")
-        if "decision" in row and claim["status"] not in ("invalid", "inconclusive"):
-            allowed = row["decision"]
-            if allowed == "inconclusive" and spec["decision"]["test"] == "above":
-                allowed = "null"
-            ev.require(claim["status"] == allowed, f"{key}: verdict contradicts locked decision")
-        if spec["kind"] == "exploratory":
-            ev.require(claim["status"] in ("observed", "inconclusive", "invalid"),
-                       "exploratory claims cannot confirm or refute")
-    check_objections(d, run, report)
-    statuses = {c["status"] for c in claims.values()}
+    effects = check_objections(d, run, report, st["author"])
+    statuses = set()
+    for row in actual:
+        key = row["id"]
+        claim = claims[key]
+        required = verdict_for(row, claim, effects[key])
+        detail = ("insufficient activation" if row["events"] < p["claims"][key]["min_events"]
+                  else "verdict contradicts locked decision or verified objection")
+        ev.require(claim["status"] == required, f"{key}: {detail}, expected {required}")
+        statuses.add(required)
     outcome = study_outcome(statuses)
     ev.require(report.get("outcome") == outcome, f"claim statuses require outcome {outcome}")
     ev.require((d / "RESULT.md").is_file() and ev.words((d / "RESULT.md").read_text(encoding="utf-8")),
@@ -620,6 +633,7 @@ def main() -> int:
     ob.add_argument("sid")
     ob.add_argument("--script", required=True)
     ob.add_argument("--by", required=True)
+    sub.add_parser("feasibility").add_argument("sid")
     sub.add_parser("review").add_argument("sid")
     verification = sub.add_parser("verify")
     verification.add_argument("sid")
@@ -660,6 +674,8 @@ def main() -> int:
         print(cmd_run(a.sid, a.stage, a.by)["id"])
     elif a.cmd == "objection":
         print(cmd_run(a.sid, "objection", a.by, a.script)["id"])
+    elif a.cmd == "feasibility":
+        ev.feasibility(ev.plan(study_dir(a.sid)))
     elif a.cmd == "review":
         print(review(a.sid)[0])
     elif a.cmd == "verify":

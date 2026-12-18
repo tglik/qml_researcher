@@ -99,7 +99,9 @@ json.dump(dict(values={"primary":mean}, references={"primary":sum([4, -1])},
     def prepare(self, sid, d, status="refuted", outcome="refuted"):
         rid = self.run_stage(sid, "evaluate")
         (d / "objections/test.py").write_text("""import json
-assert len(json.load(open("raw.json"))["rows"]) == 2
+rows = json.load(open("raw.json"))["rows"]
+assert sorted(r["seed"] for r in rows) == sorted(json.load(open("config.json"))["seeds"])
+assert all("control" in r["primary"] for r in rows)
 json.dump(dict(effect="upholds", claim="primary", reason="paired control present"),
           open("outputs/result.json","w"))
 """)
@@ -381,6 +383,151 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         self.assertEqual(study_outcome({"supported", "invalid"}), "mixed")
         self.assertEqual(study_outcome({"refuted", "supported"}), "mixed")
 
+    def test_refutation_cannot_be_softened_by_prose(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.prepare(sid, d)
+        path = d / "claims.json"
+        report = json.loads(path.read_text())
+        self.assertEqual(json.loads((d / "ledger.jsonl").read_text())["decision"], "refuted")
+        for status in ("inconclusive", "invalid"):
+            report["claims"]["primary"].update(status=status, reason="Concern about the baseline.")
+            report["outcome"] = "inconclusive"
+            path.write_text(json.dumps(report))
+            self.assertIn("expected refuted", self.ws("review", sid, ok=False))
+            self.assertIn("expected refuted", self.release(sid, outcome="inconclusive"))
+
+    def test_override_must_cite_current_objection_on_this_claim(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.prepare(sid, d, "inconclusive", "inconclusive")
+        path = d / "claims.json"
+        report = json.loads(path.read_text())
+        claim = report["claims"]["primary"]
+        claim.update(response="Restrict the conclusion.", objection_run="unrelated")
+        path.write_text(json.dumps(report))
+        script = d / "objections/test.py"
+        script.write_text(script.read_text().replace("upholds", "narrows"))
+        rid = self.objection(sid)
+        self.assertIn("cite the current narrows", self.ws("review", sid, ok=False))
+        claim["objection_run"] = rid
+        path.write_text(json.dumps(report))
+        self.ws("review", sid)
+        # Rerunning the same challenge makes the old citation stale.
+        self.objection(sid)
+        self.assertIn("cite the current narrows", self.ws("review", sid, ok=False))
+        script.write_text(script.read_text().replace("narrows", "invalidates"))
+        claim["objection_run"] = self.objection(sid)
+        path.write_text(json.dumps(report))
+        self.assertIn("expected invalid", self.ws("review", sid, ok=False))
+        claim["status"] = "invalid"
+        path.write_text(json.dumps(report))
+        self.audit(sid, d)
+        self.release(sid, ok=True, outcome="inconclusive")
+        st = json.loads((d / "state.json").read_text())
+        self.assertEqual(st["claims"]["primary"]["objection_run"], claim["objection_run"])
+
+    def test_objection_precedence_and_scope(self):
+        from lab.tools.workspace import verdict_for
+        from lab.tools.common import LabError
+        row = {"id": "A", "decision": "supported"}
+        self.assertEqual(verdict_for(row, {}, {"up": "upholds"}), "supported")
+        effects = {"n": "narrows", "i": "invalidates"}
+        self.assertEqual(verdict_for(row, {"objection_run": "i"}, effects), "invalid")
+        with self.assertRaisesRegex(LabError, "current invalidates"):
+            verdict_for(row, {"objection_run": "n"}, effects)
+        with self.assertRaisesRegex(LabError, "no qualifying"):
+            verdict_for(row, {"objection_run": "i"}, {"other": "upholds"})
+
+    def test_identity_requires_each_seed_to_match_separate_target(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        self.ws("post", "correction", "--study", sid, "--by", "author-a", "--body", "Test identity")
+        path = d / "plan.json"
+        plan = json.loads(path.read_text())
+        claim = plan["claims"]["primary"]
+        del claim["decision"]
+        claim.update(kind="identity", rule="All values equal 2.5")
+        path.write_text(json.dumps(plan))
+        self.assertIn("evaluation_atol", self.ws("feasibility", sid, ok=False))
+        claim.update(expected=2.5, evaluation_atol=0.01)
+        path.write_text(json.dumps(plan))
+        checker = d / "audit/check.py"
+        checker.write_text(checker.read_text().replace(' - r["primary"]["control"]', ''))
+        self.run_stage(sid, "pilot")
+        self.ws("amend", sid, "--by", "author-a", "--reason", "lock evaluation target")
+        self.prepare(sid, d, "supported", "supported")
+        row = json.loads((d / "ledger.jsonl").read_text())
+        self.assertEqual((row["value"], row["max_error"], row["decision"]), (2.5, 0.5, "refuted"))
+        self.assertIn("expected refuted", self.ws("review", sid, ok=False))
+
+    def test_feasibility_uses_assigned_seed_count_and_checks_lock(self):
+        sid, d = self.start()
+        self.fill(d)
+        path = d / "plan.json"
+        p = json.loads(path.read_text())
+        c = p["claims"]["primary"]
+        c.update(decision=dict(test="equivalence", margin=0.1, bounds=[-1, 1], alpha=0.05))
+        p["evaluation"] = list(range(2, 740))
+        p["claims"]["other"] = dict(c, decision={"test": "finite", "threshold": 1})
+        c["seeds"] = {"evaluation": p["evaluation"][:-1]}
+        path.write_text(json.dumps(p))
+        message = self.ws("feasibility", sid, ok=False)
+        self.assertIn("n=737", message)
+        self.assertIn("equivalence impossible", message)
+        del p["claims"]["other"]
+        del c["seeds"]
+        path.write_text(json.dumps(p))
+        self.assertIn("n=738", self.ws("feasibility", sid))
+        self.ws("post", "announce", "--study", sid, "--by", "author-a", "--body", "Test margin")
+        self.ws("post", "critique", "--study", sid, "--by", "critic-b", "--body", "Check width")
+        self.ws("post", "response", "--study", sid, "--by", "author-a", "--body", "Fixed", "--changed", "yes")
+        p["evaluation"].pop()
+        path.write_text(json.dumps(p))
+        self.run_stage(sid, "pilot")
+        self.assertIn("equivalence impossible", self.ws("lock", sid, "--by", "author-a", ok=False))
+        self.assertFalse((d / "bundle.lock.json").exists())
+        p["evaluation"].append(739)
+        path.write_text(json.dumps(p))
+        self.run_stage(sid, "pilot")
+        self.assertIn("radius=", self.ws("lock", sid, "--by", "author-a"))
+        self.ws("post", "correction", "--study", sid, "--by", "author-a", "--body", "Smaller budget")
+        p["evaluation"].pop()
+        path.write_text(json.dumps(p))
+        self.run_stage(sid, "pilot")
+        self.assertIn("equivalence impossible", self.ws("amend", sid, "--by", "author-a",
+                                                        "--reason", "reduce seeds", ok=False))
+
+    def test_preregistered_bernstein_and_clipped_intervals(self):
+        from lab.tools import study_evidence as ev
+        from lab.tools.common import LabError
+        import math
+        rule = dict(test="equivalence", method="empirical_bernstein", bounds=[-1, 1],
+                    margin=0.1, alpha=0.05)
+        with self.assertRaisesRegex(LabError, "two independent"):
+            ev.interval_radius(rule, 1)
+        n = 300
+        flat = ev.decision_metrics("gain", rule, [0] * n, 0)
+        noisy = ev.decision_metrics("gain", rule, [-1, 1] * (n // 2), 0)
+        self.assertAlmostEqual(flat["radius"], 14 * math.log(80) / (3 * (n - 1)))
+        self.assertAlmostEqual(noisy["radius"] - flat["radius"], math.sqrt(2 * math.log(80) / (n - 1)))
+        self.assertEqual((flat["decision"], noisy["decision"]), ("supported", "inconclusive"))
+        # A one-sided physical bound can make the clipped interval narrower.
+        rule.update(bounds=[-0.05, 1], method="hoeffding")
+        p = dict(claims={"gain": dict(decision=rule)}, evaluation=list(range(100)))
+        self.assertGreater(ev.interval_radius(rule, 100), rule["margin"])
+        ev.feasibility(p)
+        rule["method"] = "typo"
+        with self.assertRaisesRegex(LabError, "unknown interval method"):
+            ev.validate_decision("gain", dict(kind="contrast", decision=rule))
+
+    def test_interrupted_reservation_explains_recovery(self):
+        sid, d = self.start()
+        self.lock(sid, d)
+        (d / "runs/evaluation-1.json").write_text("{}")
+        self.assertIn("start a new study", self.run_stage(sid, "evaluate", ok=False))
+        self.assertIn("start a new study", self.ws("review", sid, ok=False))
+
     def test_bounded_intervals_and_equivalence(self):
         from lab.tools import study_evidence as ev
         from lab.tools.common import LabError
@@ -404,14 +551,18 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         self.lock(sid, d)
         self.ws("post", "correction", "--study", sid, "--by", "author-a", "--body", "Test equivalence")
         plan = json.loads((d / "plan.json").read_text())
-        plan["claims"]["primary"].update(rule="Equivalence within 0.1",
-            decision=dict(test="equivalence", margin=0.1, bounds=[-3, 3], alpha=0.05))
+        plan["claims"]["primary"].update(rule="Equivalence within 2.9",
+            decision=dict(test="equivalence", margin=2.9, bounds=[-3, 3], alpha=0.05))
+        plan["evaluation"] = list(range(2, 10))
+        driver = d / "code/evaluate.py"
+        driver.write_text(driver.read_text().replace('"value": i', '"value": 2.5'))
         (d / "plan.json").write_text(json.dumps(plan))
         self.run_stage(sid, "pilot")
         self.ws("amend", sid, "--by", "author-a", "--reason", "predeclare margin")
         self.prepare(sid, d, "supported", "supported")
         row = json.loads((d / "ledger.jsonl").read_text())
-        self.assertEqual(row["interval"], [-3, 3])
+        self.assertLess(row["interval"][0], 0)
+        self.assertEqual(row["interval"][1], 3)
         self.assertEqual(row["decision"], "inconclusive")
         self.assertIn("contradicts", self.ws("review", sid, ok=False))
 
@@ -424,7 +575,8 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         p = json.loads(path.read_text())
         c = p["claims"]["primary"]
         c["seeds"] = {"evaluation": [2]}
-        p["claims"]["fixture"] = dict(c, kind="identity", seeds={"evaluation": [3]}, min_events=0)
+        p["claims"]["fixture"] = dict(c, kind="identity", seeds={"evaluation": [3]}, min_events=0,
+                                      expected=5, evaluation_atol=0)
         del p["claims"]["fixture"]["decision"]
         path.write_text(json.dumps(p))
         p = ev.plan(d)
@@ -436,6 +588,7 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
         measured = ev.score(p, result, "evaluate")
         self.assertEqual(measured["primary"]["n"], 1)
         self.assertEqual(measured["fixture"]["value"], 5)
+        self.assertEqual(measured["fixture"]["decision"], "supported")
         ev.compare_rows(p, result, result)
         changed = json.loads(json.dumps(result))
         changed["rows"][0]["primary"]["events"].reverse()
@@ -481,7 +634,19 @@ json.dump(dict(effect="upholds", claim="primary", reason="paired control present
     def test_explicit_disposition_and_verified_learning(self):
         sid, d = self.start()
         self.lock(sid, d)
-        self.prepare(sid, d, "inconclusive", "inconclusive")
+        self.ws("post", "correction", "--study", sid, "--by", "author-a", "--body", "Test paired mean")
+        path = d / "plan.json"
+        plan = json.loads(path.read_text())
+        plan["claims"]["primary"]["decision"] = dict(test="above", bounds=[-3, 3], threshold=2, alpha=0.05)
+        path.write_text(json.dumps(plan))
+        self.run_stage(sid, "pilot")
+        self.assertIn("warning", self.ws("amend", sid, "--by", "author-a", "--reason", "test threshold"))
+        self.prepare(sid, d, "null", "null")
+        self.assertIn("expected inconclusive", self.ws("review", sid, ok=False))
+        path = d / "claims.json"
+        report = json.loads(path.read_text())
+        report["outcome"] = report["claims"]["primary"]["status"] = "inconclusive"
+        path.write_text(json.dumps(report))
         self.audit(sid, d)
         self.release(sid, ok=True, outcome="inconclusive")
         def learn(*args):

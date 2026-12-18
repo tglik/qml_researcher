@@ -14,6 +14,7 @@ import platform
 import re
 import shlex
 import shutil
+import statistics
 import subprocess
 import sys
 import tempfile
@@ -85,6 +86,10 @@ def validate_decision(name, c):
     rule = c.get("decision")
     if c["kind"] != "contrast":
         require(rule is None, f"{name}: only a paired contrast takes a decision rule")
+        if c["kind"] == "identity":
+            require(number(c.get("expected")) and number(c.get("evaluation_atol"))
+                    and c["evaluation_atol"] >= 0,
+                    f"{name}: identity needs expected and nonnegative evaluation_atol")
         return
     require(isinstance(rule, dict) and rule.get("test") in ("finite", "above", "equivalence"),
             f"{name}: specify a finite, above or equivalence decision")
@@ -93,7 +98,10 @@ def validate_decision(name, c):
     else:
         require(number(rule.get("threshold")), f"{name}: need a threshold")
     if rule["test"] == "finite":
+        require("method" not in rule, f"{name}: finite benchmark takes no interval method")
         return
+    require(rule.get("method", "hoeffding") in ("hoeffding", "empirical_bernstein"),
+            f"{name}: unknown interval method")
     bounds = rule.get("bounds")
     require(c["reduce"] == "mean" and isinstance(bounds, list) and len(bounds) == 2
             and all(number(x) for x in bounds) and bounds[0] < bounds[1]
@@ -101,21 +109,65 @@ def validate_decision(name, c):
             f"{name}: interval requires a mean, fixed difference bounds and alpha in (0,1)")
 
 
-def decision_metrics(name, rule, values, estimate):
-    """Finite benchmark threshold or a two-sided Hoeffding bound for independent units."""
-    if rule["test"] == "finite":
-        return {"decision": "supported" if estimate > rule["threshold"] else "refuted"}
+def interval_radius(rule, n, variance=0.0):
+    """Minimum possible radius at planning time, realized radius at evaluation."""
     a, b = rule["bounds"]
-    require(all(a <= x <= b for x in values), f"{name}: paired difference outside locked bounds")
-    radius = (b - a) * math.sqrt((math.log(2) - math.log(rule["alpha"])) / (2 * len(values)))
+    if rule.get("method", "hoeffding") == "empirical_bernstein":
+        require(n >= 2, "empirical_bernstein needs at least two independent pairs")
+        # Maurer & Pontil (2009), Thm 4 on each tail at alpha/2, rescaled from [0,1].
+        log_term = math.log(4) - math.log(rule["alpha"])
+        return (math.sqrt(2 * variance * log_term / n)
+                + 7 * (b - a) * log_term / (3 * (n - 1)))
+    return (b - a) * math.sqrt((math.log(2) - math.log(rule["alpha"])) / (2 * n))
+
+
+def interval_decision(rule, estimate, radius):
+    a, b = rule["bounds"]
     lo, hi = max(a, estimate - radius), min(b, estimate + radius)
     if rule["test"] == "equivalence":
         margin = rule["margin"]
         passes, fails = lo > -margin and hi < margin, hi <= -margin or lo >= margin
     else:
         passes, fails = lo > rule["threshold"], hi <= rule["threshold"]
-    return {"interval": [lo, hi], "alpha": rule["alpha"],
+    return {"interval": [lo, hi], "alpha": rule["alpha"], "radius": radius,
+            "method": rule.get("method", "hoeffding"),
             "decision": "supported" if passes else "refuted" if fails else "inconclusive"}
+
+
+def feasibility(p):
+    """Report per-endpoint precision before locking, using the actual evaluation split."""
+    for name, c in p["claims"].items():
+        rule = c.get("decision")
+        if not rule or rule["test"] == "finite":
+            continue
+        n = len(claim_seeds(p, name, "evaluation"))
+        method = rule.get("method", "hoeffding")
+        radius = interval_radius(rule, n)
+        label = "minimum radius" if method == "empirical_bernstein" else "radius"
+        print(f"{name}: {method} n={n} {label}={radius:.9g}")
+        a, b = rule["bounds"]
+        # With clipping, a boundary within the margin can be a better center than zero.
+        # At any interior optimum neither tail is clipped, so zero is optimal.
+        candidates = (a, b, min(b, max(a, 0)))
+        possible = any(interval_decision(rule, x, radius)["decision"] == "supported"
+                       for x in candidates)
+        if not possible and rule["test"] == "equivalence":
+            raise LabError(f"{name}: equivalence impossible at n={n} and margin={rule['margin']}, "
+                           "revise the design before evaluation")
+        if not possible:
+            print(f"{name}: warning, no possible interval can support the above-threshold claim")
+
+
+def decision_metrics(name, rule, values, estimate):
+    if rule["test"] == "finite":
+        return {"decision": "supported" if estimate > rule["threshold"] else "refuted"}
+    a, b = rule["bounds"]
+    require(all(a <= x <= b for x in values), f"{name}: paired difference outside locked bounds")
+    variance = 0.0
+    if rule.get("method") == "empirical_bernstein":
+        require(len(values) >= 2, f"{name}: empirical_bernstein needs at least two independent pairs")
+        variance = statistics.variance(values)
+    return interval_decision(rule, estimate, interval_radius(rule, len(values), variance))
 
 
 def plan(d: Path) -> dict:
@@ -222,11 +274,18 @@ def score(p, result, stage):
         if stage == "pilot":
             require(events >= c["min_events"], f"{name}: uninformative pilot, insufficient events")
         metrics[name] = {"value": value, "events": events, "n": len(values), "unit": c["unit"]}
-        if c["kind"] == "contrast" and stage != "pilot":
-            m = metrics[name]
+        if stage == "pilot":
+            continue
+        m = metrics[name]
+        if c["kind"] == "contrast":
             m.update(decision_metrics(name, c["decision"], values, value))
-            if events < c["min_events"]:
-                m["decision"] = "inconclusive"
+        elif c["kind"] == "identity":
+            error = max(abs(x - c["expected"]) for x in values)
+            m.update(max_error=error, decision="supported" if error <= c["evaluation_atol"] else "refuted")
+        else:
+            m["decision"] = "observed"
+        if events < c["min_events"]:
+            m["decision"] = "inconclusive"
     return metrics
 
 
@@ -279,15 +338,17 @@ def evaluation_history(d, scope, pilot, *, begin=False):
             raise LabError("already evaluated successfully, use replay or start a new study")
         require(files(runs / r["id"]) == r["files"], "evaluation run files changed")
     marker = runs / f"evaluation-{len(history) + 1}.json"
+    interrupted = ("evaluation in progress or interrupted, wait for the active process. "
+                   "If interrupted, preserve the attempt and start a new study on a fresh candidate")
     if begin:
         require(STAGES["evaluate"] in pilot["sources"], "missing study script code/evaluate.py")
         try:
             with marker.open("x", encoding="utf-8") as f:
                 json.dump(frozen, f, sort_keys=True)
         except FileExistsError:
-            raise LabError("evaluation in progress or interrupted, inspect the attempt")
+            raise LabError(interrupted) from None
     else:
-        require(not marker.exists(), "unfinished evaluation attempt")
+        require(not marker.exists(), interrupted)
 
 
 def record(d, stage, scope, parent=None):

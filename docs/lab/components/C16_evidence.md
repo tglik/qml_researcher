@@ -59,6 +59,12 @@ Use a numeric `reference` for each claim. It is the expected result of a small,
 deterministic example specified in the readable plan and available under `inputs/`.
 Do not include the answer in driver inputs.
 
+For `identity`, also declare `"expected": 0.0, "evaluation_atol": 1e-8` (example
+for a residual). Every assigned evaluation value must lie within this absolute tolerance
+of the target. The ledger records the maximum absolute error, so cancellation in a mean
+cannot hide a failed identity. The pilot `reference` and replay `atol` serve separate
+purposes. An exploratory endpoint yields `observed` when its event floor is met.
+
 For multiple experiments set `seeds` inside a claim, for example
 `{"pilot":[0],"evaluation":[2]}`. Each list must be a unique, nonempty subset of the
 corresponding global split. Omitted lists use the full split. Cover every global seed
@@ -78,18 +84,40 @@ before seeing the evaluation data.
   threshold refutes that finite claim. No population inference follows.
 - For independent bounded paired differences, `above` uses the arithmetic mean. Lock the
   theoretical lower and upper bounds on each difference and a two-sided `alpha` in (0,1).
-  The interval uses the Hoeffding radius
+  The default method `hoeffding` uses the radius
   `(upper - lower) * sqrt(log(2/alpha) / (2*n))` clipped to the possible mean range.
   A lower endpoint above the threshold supports the claim. An upper endpoint at or
-  below it refutes it. Overlap permits null or inconclusive.
+  below it refutes it. An interval straddling the threshold requires `inconclusive`.
 - For equivalence replace the decision above with, for example,
   `{"test":"equivalence","bounds":[-1,1],"margin":0.1,"alpha":0.05}`.
   Support requires the whole interval strictly within the symmetric margin. An interval
   wholly outside the margin refutes equivalence. Otherwise report inconclusive.
-- The engine rejects differences outside the specified bounds. It allows a more cautious
-  inconclusive or invalid disposition. It cannot check independence, valid a priori bounds,
-  power, or multiplicity. The auditor must verify those assumptions. Use separate studies
-  or exploratory reporting for designs that need other inference methods.
+- For independent, identically distributed bounded differences, either interval rule can
+  instead declare `"method": "empirical_bernstein"` in `decision`. Lock the method before
+  evaluation. Never select the smaller interval after seeing the results. For sample
+  variance `s²` with denominator `n-1`, range width `w`, and `L = log(4/alpha)`, the radius
+  is `sqrt(2*s²*L/n) + 7*w*L/(3*(n-1))`. This applies
+  [Maurer and Pontil, Theorem 4](https://arxiv.org/pdf/0907.3740#page=2) to both tails
+  with half the error budget each. It requires at least two pairs. It can help when
+  variance is small and can give a wider interval for noisy data.
+- Both methods clip endpoints to the declared range. The engine rejects out-of-range
+  paired differences. The auditor must check independence, the bounds, the scientific
+  unit and multiplicity. Use separate studies or exploratory reporting for other designs.
+
+### Check feasibility before the pilot
+
+Run `WS feasibility SID` after filling the plan. Lock and amendment repeat this check
+using the actual seed count for each claim. The CLI reports the Hoeffding radius or
+the minimum possible empirical Bernstein radius (zero variance). The ledger records
+the realized method, radius and interval. A feasibility check cannot predict power.
+
+For bounds of [-1, 1], alpha 0.05 and an equivalence margin of 0.1, the default method
+needs at least 738 pairs even at a mean of zero. Lock rejects a design if no possible
+clipped interval can fit strictly inside the margin. It accounts for asymmetric physical
+bounds which may already place one endpoint inside the margin. An impossible positive
+`above` result prints a warning because a falsification-only design may be intentional.
+The two-seed example above illustrates this warning. Revisit the study budget and
+scientific question before spending compute. Never widen a margin to obtain support.
 
 Write trusted Python entry points under the study folder. Each invocation gets a fresh working
 directory with copies of `code/`, `inputs/`, its resolved `config.json` and an empty
@@ -127,8 +155,7 @@ the same result object. Run the actual driver and a deliberately corrupted varia
 declared case. The first measurement must match the planned reference within `atol` and
 the second must fall outside it. Retain diagnostics and inspect the code that produced
 both. Never count forced activations toward the natural pilot event floor. A pilot with
-insufficient events cannot lock. Too few events in evaluation limits that claim to
-inconclusive or invalid.
+insufficient events cannot lock. Too few events in evaluation makes the claim inconclusive unless a verified objection invalidates it.
 
 Use the announcement, critique and response steps in the workflow. Lock after a successful
 pilot. Before the first evaluation attempt, a change to either plan requires a correction,
@@ -160,8 +187,22 @@ source set, so rerun each. Each script writes a result object like this one.
 {"claim":"gain","effect":"narrows","reason":"The improvement appears only on one seed."}
 ```
 
-Effects are upholds, narrows, invalidates or overturns. Respond to adverse effects. If there
-is no applicable executable challenge, explain why in `no_objection_reason` in `claims.json`.
+The ledger keeps the original computed decision. A reason alone cannot change it.
+Review verifies each executed objection against its current script, run and evaluation
+before deriving the claim status. Include a response to every adverse effect.
+
+| Verified effect on this claim | Required status and evidence in the claim |
+| --- | --- |
+| `invalidates` | `invalid` and `objection_run` set to the invalidating run ID |
+| `narrows` without invalidation | `inconclusive` and `objection_run` set to the narrowing run ID |
+| `upholds`, `overturns` or no objection | Keep the computed decision and omit `objection_run` |
+
+An overturning objection challenges the interpretation. It cannot reverse the locked
+arithmetic. Resolve it in the audit before PASS and use a fresh study for a changed
+hypothesis. When no executable challenge applies, explain why in `no_objection_reason`
+in `claims.json`. The example below assumes the narrowing objection above ran successfully.
+Replace both run IDs with the ones printed by the CLI.
+
 The auditor's separate check reads the raw rows, independently recomputes every locked
 endpoint and tests a decisive operation against a reference. Its result might be
 `{"references":{"gain":0.25},"values":{"gain":0.05},"events":{"gain":[2,1]}}`.
@@ -182,17 +223,16 @@ The author stages `RESULT.md` and a `claims.json` file. Reference the current ev
     "gain": {
       "status": "inconclusive",
       "reason": "The paired interval includes zero.",
+      "objection_run": "<current narrowing run ID>",
       "response": "Report the two seeds separately and avoid a population claim."
     }
   }
 }
 ```
 
-A unanimous supported, refuted or null verdict gives that outcome. If no claim has
-one of those three statuses the outcome is inconclusive. Other combinations yield mixed. Observed, inconclusive and invalid are separate claim statuses. An invalidating
-objection requires invalid. Exploratory observations cannot count as support or refutation.
-A valid null means the planned analysis detected no effect at this power. Equivalence needs
-a predeclared margin and its own analysis.
+A unanimous supported or refuted verdict gives that outcome. A study without either
+is inconclusive. Other combinations yield mixed. The legacy null label remains readable
+for prior studies. No current v2 decision rule turns uncertainty into a null verdict.
 
 1. Run `WS review SID`. It rechecks the current sources, receipts, measurements, objections
    and decisions. The digest covers the study files except the independent audit and caches.

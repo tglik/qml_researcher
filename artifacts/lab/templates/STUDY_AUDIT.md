@@ -26,7 +26,8 @@ the interval assumptions, the locked decision and where the checker could share 
 ## Scientific scope
 
 <Check every headline, comparison, activation count, denominator and interpretation. Explain
-how every adverse objection was resolved. Separate exploratory observations, inconclusive
+how every adverse objection was resolved. For each changed decision give the original
+ledger verdict, claim, verified objection run ID, effect and required final status. Separate exploratory observations, inconclusive
 tests and invalid measurements from evidence for or against a hypothesis. A confidence
 interval containing zero generally cannot establish equivalence.>
 

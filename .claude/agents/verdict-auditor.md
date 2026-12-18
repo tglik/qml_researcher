@@ -66,7 +66,9 @@ what the locked plan and raw rows license, without the author's interpretation. 
 evaluation and write your own audit/check.py to reconstruct the locked metrics and check a
 decisive operation by another calculation. Use an identity distinct from the author and critics.
 Reconstruct numeric fixture answers and per-seed event counts independently. Check interval
-assumptions and the locked decision against the raw differences. Inspect the real driver, including its inactive and
+assumptions and the locked decision against the raw differences. Check each identity against
+its evaluation target. Trace every narrowing or invalidation to the cited objection run on
+the same claim. Never accept a discretionary downgrade or treat uncertainty as a null result. Inspect the real driver, including its inactive and
 active cases. Then compare every headline, denominator and causal statement with the evidence.
 Bind PASS to the exact digest from workspace review. A revised result requires another review.
 Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.

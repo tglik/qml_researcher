@@ -62,6 +62,8 @@ if it has no approved claim. Never reconstruct the scientific question from a ra
 Read [the execution contract](../../../docs/lab/components/C16_evidence.md) before writing code.
 Fill the prediction, disproof, plan and budget in `STUDY.md` and the template in `plan.json`.
 Declare a numeric reference fixture per claim and a locked decision rule for each contrast.
+For identities, specify a separate evaluation target and tolerance (`expected`, `evaluation_atol`).
+For interval tests, preregister the bounds, method, threshold or margin, and error budget.
 Use claim-specific seed subsets for separate experiments. Name the experimental unit,
 controls, independent splits, configuration, tolerance, activation
 event, uncertainty procedure and decision rule for every endpoint. Specify the tuning budget
@@ -87,11 +89,14 @@ because the proposed treatment wins. Keep pilot results out of confirmation.
 
 ```
 WS post critique --study <sid> --by <critic> --body-file <critique>
+WS feasibility <sid>
 WS run <sid> pilot --by <author>
 WS post response --study <sid> --by <author> --changed yes|no --body-file <response>
 WS lock <sid> --by <author>
 ```
 
+Before the pilot inspect the per-claim radius or minimum radius. Explain any intentionally
+one-sided falsification design. Revise an impossible equivalence design before lock.
 A failed pilot stays on record. Repair the draft and rerun before lock. Do not lower a coverage
 requirement after seeing evaluation results.
 
@@ -123,6 +128,9 @@ controls where applicable. Run each script through the workspace.
 WS objection <sid> --script objections/<name>.py --by <objector>
 ```
 
+Keep the computed ledger decision, including inconclusive for an interval crossing the
+threshold. For a verified narrowing report inconclusive. For an invalidation report invalid,
+which takes precedence. In both cases put its current run ID in that claim's `objection_run`.
 State which claim the test upholds, narrows, invalidates or overturns and why. The author
 answers every adverse finding and posts a correction where appropriate. If no executable
 objection applies, justify that explicitly. Stage `claims.json` and the complete `RESULT.md`
@@ -152,13 +160,13 @@ the issue and correction before re-review. A sound study may reach an inconclusi
 
 ## Phase 6 — Release (author)
 
-If no claim is supported, refuted or null, choose inconclusive. Reserve mixed for differing
-claim statuses with at least one supported, refuted or null. Preserve individual statuses.
+If no claim is supported or refuted, choose inconclusive. Reserve mixed for differing
+claim statuses with at least one supported or refuted. Preserve individual statuses.
 Keep core data in Git. Archive optional `outputs/attachments/` separately when needed and
 run `WS verify <sid> --require-attachments` after restoring them.
 
 ```
-WS release <sid> --by <author> --outcome supported|refuted|null|mixed|inconclusive [--cost-usd <x>]
+WS release <sid> --by <author> --outcome supported|refuted|mixed|inconclusive [--cost-usd <x>]
 WS verify <sid>
 ```
 
