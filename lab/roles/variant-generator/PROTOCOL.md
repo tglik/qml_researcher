@@ -1,5 +1,15 @@
 # Variant generator — protocol
 
+## Small studies only
+
+For an inconclusive or negative small study, distinguish failed measurement from evidence
+against a mechanism. Identify two competing explanations and one small experiment whose outcomes
+would distinguish them. Include a falsifier, the strongest control and the expected observation
+under each explanation. Explain when no actionable distinction survives. Do not automatically
+turn every negative result into another candidate.
+Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.
+The full-thread instructions below apply to the other invocations.
+
 **Domain pack.** Run `python -m lab.tools.pack brief variant-generator` first. For the QML pack this file applies
 as written; for any other pack, the brief's substitutions and overlay replace the QML-specific parts below.
 

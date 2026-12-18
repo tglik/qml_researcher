@@ -1,6 +1,6 @@
 ---
 name: qml-study
-version: 0.1.0
+version: 0.2.0
 description: |
   QML Lab small study (C16): one falsifiable claim from the lab agenda, run in hours by one author
   agent in the shared workspace. Announce, get one peer critique before running, lock the plan,
@@ -14,7 +14,7 @@ triggers:
 input:
   - "optional: a candidate id on the lab agenda (default: the next one)"
 output:
-  - "{OUTPUT_ROOT}/workspace/studies/<sid>/ (STUDY.md, code/, outputs/, ledger, AUDIT.md, frozen bundle)"
+  - "{OUTPUT_ROOT}/workspace/studies/<sid>/ (STUDY.md, code/, runs/, ledger, AUDIT.md, frozen bundle)"
   - "{OUTPUT_ROOT}/workspace/log/ posts (announce, critique, response, correction, result)"
 allowed-tools: [Agent, Read, Write, Edit, Glob, Grep, Bash]
 ---
@@ -27,7 +27,9 @@ allowed-tools: [Agent, Read, Write, Edit, Glob, Grep, Bash]
 
 **Domain pack.** Run `python -m lab.tools.pack brief` once before Phase 1. For the QML pack this
 skill applies as written; for any other pack, use the pack's criteria, potential questions, case field and
-headings wherever this file names the QML ones, and pass `pack brief <role>` to each role you spawn.
+headings wherever this file names the QML ones, and pass `pack brief <role>` to each role you spawn. Use stable role names `implementer`,
+`review-panel` for critic and objector, `verdict-auditor` and `variant-generator`. Read the
+pack's method and baselines. Use this small-study workflow in place of full-thread logistics.
 
 `WS = python -m lab.tools.workspace`. Every state change goes through `WS`; the lab guard hook
 blocks hand edits to the log, the ledger, the state and any released study.
@@ -38,8 +40,7 @@ model family is available (GPT via Codex on the Mac, see C15), use it for the cr
 auditor and add the family to the name, e.g. `critic-gpt-<sid>`.
 
 **Budget.** `lab.json` sets `budget.max_hours` and `budget.max_usd` per study. If a study will
-exceed either, stop, post a `result` saying what was learned so far, and release it as `null` or
-`mixed` if the audit passes; otherwise leave it locked and post a `note`. Never raise the budget.
+exceed either, stop and post a `note` with what was learned. Keep incomplete work unreleased. Never raise the budget.
 
 **What the author never reads while designing:** `indexes/backlog/panel/`, candidate gate scores,
 direction scores, the queue, or other studies' outcomes ranked against each other. Read other
@@ -55,63 +56,128 @@ Read the source candidate's base card and any released study on the same directi
 **Gate:** the candidate is on the agenda and has no study in progress (the tool refuses otherwise).
 
 ## Phase 1 — Design and announce (author)
-Fill `STUDY.md`: Prediction (a number at a named operating point), Disproof (written now), Plan
-(cheapest fatal step first, the classical baseline and its tuning budget), Budget. For a bet, the
-study is the bet sheet's fatal test, not the full claim.
-```
-WS post announce --study <sid> --by author-<sid> --body-file <short announce: claim, prediction, disproof, plan, budget>
-```
-**Gate:** Prediction, Disproof and Plan are no longer template text.
 
-## Phase 2 — Critique before running (critic subagent, fresh context)
-Spawn the critic with only `STUDY.md`, the announce post and the domain pack's criteria
-(`python -m lab.tools.pack path criteria`; for QML, the five QML criteria in `criteria/qml_domain.md`). Its task: find the one or two flaws most likely to make the result
-wrong or uninformative (weak or untuned baseline, leakage, wrong operating point, a control that
-does not control, dequantization, a prediction that cannot fail), each with the concrete change
-that fixes it. It posts:
-```
-WS post critique --study <sid> --by critic-<sid> --body-file <critique>
-```
-The author decides, edits `STUDY.md` if it agrees, and answers every point:
-```
-WS post response --study <sid> --by author-<sid> --changed yes|no --body-file <response>
-WS lock <sid> --by author-<sid>
-```
-**Gate:** `lock` succeeds (announce, a critique from another agent, a response).
+Use the approved scope copied by the workspace. Return a legacy narrowed record to screening
+if it has no approved claim. Never reconstruct the scientific question from a ranking note.
+Read [the execution contract](../../../docs/lab/components/C16_evidence.md) before writing code.
+Fill the prediction, disproof, plan and budget in `STUDY.md` and the template in `plan.json`.
+Declare a numeric reference fixture per claim and a locked decision rule for each contrast.
+For identities, specify a separate evaluation target and tolerance (`expected`, `evaluation_atol`).
+For interval tests, preregister the bounds, method, threshold or margin, and error budget.
+Use claim-specific seed subsets for separate experiments. Name the experimental unit,
+controls, independent splits, configuration, tolerance, activation
+event, uncertainty procedure and decision rule for every endpoint. Specify the tuning budget
+and selection metric for each arm. A negative result is useful only if the test could have
+distinguished the alternatives. For a bet, use its cheapest fatal test.
 
-## Phase 3 — Run and bind (author, implementer role)
-Write code under `code/`, outputs under `outputs/`. Simulation only; seeds fixed and recorded.
-Every number that will appear in the result goes into the ledger before it is written in prose:
 ```
-WS ledger <sid> --id <name> --value <v> --file outputs/<file> --command "<exact command>"
+WS post announce --study <sid> --by <author> --body-file <announce>
 ```
-If an early result turns out wrong (a bug, an untuned baseline), say so at once:
-`WS post correction …`. A plan change after lock needs a correction, then the edit, then
-`WS amend <sid> --by author-<sid> --reason "…"` — and only before any number is in the ledger.
-**Gate:** every planned number is in the ledger.
 
-## Phase 4 — Objections as code (objector subagent, fresh context)
-Give the objector `STUDY.md`, `code/`, `outputs/` and the ledger. Its task: write at most three
-major objections, each as a runnable script `objections/<name>.py` that tests it on the deposited
-outputs or reruns a small variant (stronger baseline, other seeds, a missing control). It runs
-each and records whether the headline result flips:
-```
-WS objection <sid> --script objections/<name>.py --by objector-<sid> --flips yes|no --note "<one line>"
-```
-An objection that cannot be written as code is posted as a `note`, not recorded as an objection.
-If one flips the result, the author posts a `correction` and reports the corrected result.
+## Phase 2 — Critique and preflight
 
-## Phase 5 — Audit (auditor subagent, fresh context, different family if available)
-The auditor reads the code line by line against the claim, recomputes at least two ledger numbers
-from the files, and checks the prose against the numbers. It writes `AUDIT.md` from
-`artifacts/lab/templates/STUDY_AUDIT.md` with `auditor:` and `verdict: PASS|FAIL` in frontmatter.
-**Gate:** `verdict: PASS`. A FAIL is posted as a correction; the study stays locked.
+Give a fresh critic both plans, the announcement, the pack criteria and the review-panel brief.
+Ask for the smallest counterexample that would make a planned comparison uninformative.
+List blocking flaws with IDs, the event each claim needs, and the cheapest repair. The author
+answers each ID. Revise and repeat the critique if the question changes.
 
-## Phase 6 — Result and release (author)
+The implementer writes the actual evaluation driver and a pilot using that same path on
+disjoint development seeds. Exercise the limiting case, forced branches and a natural mixed
+case. Check invariants throughout the run. Deliberately break an update and demonstrate that
+the test detects it. The pilot tests sensitivity and reachability. Never pick settings or seeds
+because the proposed treatment wins. Keep pilot results out of confirmation.
+
 ```
-WS post result --study <sid> --by author-<sid> --body-file <result>
-WS release <sid> --by author-<sid> --outcome supported|refuted|null|mixed [--cost-usd <x>]
+WS post critique --study <sid> --by <critic> --body-file <critique>
+WS feasibility <sid>
+WS run <sid> pilot --by <author>
+WS post response --study <sid> --by <author> --changed yes|no --body-file <response>
+WS lock <sid> --by <author>
 ```
+
+Before the pilot inspect the per-claim radius or minimum radius. Explain any intentionally
+one-sided falsification design. Revise an impossible equivalence design before lock.
+A failed pilot stays on record. Repair the draft and rerun before lock. Do not lower a coverage
+requirement after seeing evaluation results.
+
+## Phase 3 — Measure (author)
+
+```
+WS run <sid> evaluate --by <author>
+```
+
+Use the returned run ID. Check raw rows, rates and paired seed differences. The tool computes
+ledger entries. Never type a metric or command into the ledger. Include supporting statistics,
+confidence intervals, event denominators and per-seed diagnostics in the raw output for audit.
+Post a correction for bugs or a retry and explain how earlier attempts affect interpretation.
+Before evaluation repeat the pilot after a source edit. Amending the locked plan needs
+a posted correction, revised plan, new pilot and `WS amend`. Once evaluation starts, preserve
+both plans, code and inputs. Never rerun the pilot. Retry only recorded failures with unchanged
+sources. After success only independent replay is allowed. Record inactive comparisons as
+inconclusive. Put post-hoc tests in a linked
+exploratory study and reserve fresh data for confirmation.
+
+## Phase 4 — Objections as code
+
+Give a fresh objector the plans, code, raw outputs, run records, ledger and review-panel brief.
+Test the strongest plausible alternative explanation with up to three scripts. Use a matched
+control that removes only the proposed decision. Report realized effort and repeated random
+controls where applicable. Run each script through the workspace.
+
+```
+WS objection <sid> --script objections/<name>.py --by <objector>
+```
+
+Keep the computed ledger decision, including inconclusive for an interval crossing the
+threshold. Apply objections in priority order. An overturn or invalidation requires invalid.
+A narrowing requires inconclusive. Cite the deciding run in that claim's `objection_run`,
+giving an overturn priority over an invalidation. Preserve the original measurement.
+State which claim the test upholds, narrows, invalidates or overturns and why. The author
+answers every adverse finding and posts a correction where appropriate. If no executable
+objection applies, justify that explicitly. Stage `claims.json` and the complete `RESULT.md`
+including limits and the disposition of the source candidate before audit.
+
+## Phase 5 — Independent verification and audit
+
+Use a fresh auditor distinct from the author and every critic, with the verdict-auditor brief.
+Start from the locked plans and raw data.
+Record an independent interpretation before reading the proposed result. Recompute all locked
+metrics and independently implement a decisive mathematical operation or reference check in
+`audit/check.py`. Use a distinct calculation and compare the actual driver on at least one
+informative case. Return independently derived fixture answers, per-seed counts and reductions.
+Check the trace against actual opportunities. Inspect interval assumptions, branch coverage,
+invariant violations, retries and controls.
+
+```
+WS run <sid> replay --by <auditor>
+WS run <sid> check --by <auditor>
+WS review <sid>
+```
+
+Compare the staged interpretation to that independent assessment. Recompute every headline
+number, interval and denominator from raw evidence. Use the digest printed by review in
+`AUDIT.md` and the exact auditor name from check. A failure leaves the study locked. Record
+the issue and correction before re-review. A sound study may reach an inconclusive result.
+
+## Phase 6 — Release (author)
+
+Preserve every claim and exclude exploratory endpoints from the study outcome.
+If no remaining claim is supported or refuted, choose inconclusive. Reserve mixed
+for differing confirmatory statuses with at least one supported or refuted. An
+overturned claim cannot support the candidate or count as a refutation.
+Keep core data in Git. Archive optional `outputs/attachments/` separately when needed and
+run `WS verify <sid> --require-attachments` after restoring them.
+
+```
+WS release <sid> --by <author> --outcome supported|refuted|mixed|inconclusive [--cost-usd <x>]
+WS verify <sid>
+```
+
+Release publishes the reviewed result. After an informative failure ask the variant generator
+for two competing mechanisms and one inexpensive experiment with different predicted outcomes.
+Record the reason if there is no actionable distinction. Keep observations separate from causal
+claims and portfolio decisions.
+
 Then, one post each, what the study taught about the domain (physics, theory, method; never the
 lab process) and the follow-ups or what-ifs it raised, each with its honest prior and novelty status:
 ```
@@ -129,22 +195,23 @@ show, and what it means for the source candidate (next step, kill, or narrow). P
 when the runtime reports spend. Then feed the verdict into the backlog (C17,
 `docs/lab/components/C17_learning_updates.md`): rules, not a score formula.
 ```
-python -m lab.tools.backlog learn <sid>        # closes the candidate; a refutation is a strike on its line
+python -m lab.tools.backlog learn <sid> [--disposition keep|close]  # choose for mixed/null/inconclusive
 ```
-`learn` prints the siblings and the direction that now have a review due. The next `/qml-ingest`
+A kept candidate can be revisited explicitly with `WS new` on the agenda. Only a refutation
+adds a strike. When closing a candidate, `learn` prints the siblings and the direction that now have a review due. The next `/qml-ingest`
 portfolio step records them (`backlog review`, `direction score`). Then the lab's agenda is
 re-derived, and a person applies it:
 ```
 python -m lab.tools.workspace agenda           # derived order vs lab.json; --apply --by <person> --reason …
 ```
 Render the study's traces (C18, `docs/lab/components/C18_traces.md`): what every agent of the study
-did, call by call, with each ledger number linked to the call that produced it.
+did, call by call, with ledger values identified by run ID.
 ```
 python -m lab.tools.traces render <sid>              # workspace/traces/<sid>.html, for people
 python -m lab.tools.traces render <sid> --format md  # workspace/traces/<sid>.md, for agents
 ```
 Then commit the study folder, the new log posts, the backlog changes and `workspace/traces/` in
-qml_artifacts on the lab branch, and open or update the lab PR.
+the active artifacts repo on the lab branch, and open or update the lab PR.
 
 ## Debrief (person + agent, after each batch the lab sets)
 ```
@@ -158,7 +225,7 @@ auditor actually checked, and where an agent guessed, retried silently or skippe
 failure found there becomes an eval case. Changes to this skill come from the debrief.
 
 ## Failure modes to check
-- A baseline tuned less than the quantum arm (the most common flip in the source study).
+- A baseline tuned less than the proposed arm (the most common flip in the source study).
 - Prose that turns "not significant" into "no effect".
 - A verifier or scorer that reads the answer; a prompt or input that leaks the target.
 - Failed runs silently retried or overwritten.

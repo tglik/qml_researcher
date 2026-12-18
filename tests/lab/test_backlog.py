@@ -41,6 +41,31 @@ class BacklogTest(unittest.TestCase):
         return self.bl("add", "--title", title, "--claim", claim, "--source", "A", "--base", "arXiv:2509.09421",
                        "--direction", "rydberg-graph-kernels", "--region", "quantum-native", *extra, ok=ok)
 
+    def test_narrowed_screen_requires_explicit_approved_claim(self):
+        self.direction()
+        cid = self.add()
+        args = ("score", cid, "--gate", "screen", "--verdict", "narrowed")
+        self.assertIn("approved-claim", self.bl(*args, ok=False))
+        self.bl(*args, "--approved-claim", "Measure sensitivity before claiming an advantage.")
+        row = json.loads((self.vault / "indexes/backlog/candidates.jsonl").read_text())
+        self.assertEqual(row["gate"]["screen"]["approved_claim"], "Measure sensitivity before claiming an advantage.")
+        self.assertEqual(row["claim"], CLAIM)
+
+    def test_explicit_sibling_link_does_not_relearn_a_study(self):
+        self.direction()
+        a = self.gated("Probe A", "Entangled probes beat product probes by two times on blockade graph features", 4, 0.3)
+        b = self.gated("Probe B", "Global control beats product probes by two times on blockade graph features", 4, 0.3)
+        self.study("s-1", a, "mixed")
+        self.bl("learn", "s-1")
+        self.bl("line", "add", "--id", "probes", "--direction", "rydberg-graph-kernels", "--title", "Probes",
+                "--mechanism", "quantum probes make blockade features cheaper to learn than product designs")
+        self.bl("line", "tag", "probes", a, b)
+        args = ("review", b, "--link", "--study", "s-1", "--effect", "none", "--why",
+                "global control relies on a different resource than entangled probes")
+        self.bl(*args)
+        self.assertIn("existing evidence", self.bl(*args, ok=False))
+        self.assertIn("strikes 0/2", self.bl("line", "list"))
+
     def test_direction_needs_close_criteria_and_valid_rung(self):
         out = self.bl("direction", "add", "--id", "x", "--title", "x", "--thesis", "x", "--target-rung", "3",
                       "--close-criteria", "when bored", ok=False)

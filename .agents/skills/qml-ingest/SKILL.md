@@ -67,10 +67,16 @@ Task: triage-screen these backlog candidates per the triage mode of your PROTOCO
 ```
 Record per candidate:
 ```
-python -m lab.tools.backlog score <CID> --gate screen --verdict pass|narrowed|killed --gates G1,G3 --note "…"
+python -m lab.tools.backlog score <CID> --gate screen --verdict pass|narrowed|killed --gates G1,G3 --note "…" [--approved-claim "…"]
 python -m lab.tools.backlog score <CID> --gate potential --answers m,b,w,e,k,o,a --evidence-class none|heuristic|stage1|stage2 --note "…"
 python -m lab.tools.backlog score <CID> --gate value --rung N --p P --note "…"
 ```
+
+For a narrowed screen, supply `--approved-claim` with the complete narrowed question, mandatory
+controls, scale, disproof rule and open prerequisites. Keep rankings and reviewer commentary in
+the note. The approved text becomes the study scope. Rescore legacy note-only narrowed records
+before starting them. To attach released evidence to a sibling tagged later, use `review --link`
+with the usual effect and justification. Do not repeat `learn`.
 The potential answers are the pack's potential questions (`python -m lab.tools.pack path potential`;
 for QML, the seven questions of `criteria/advantage_potential.md`), in its order,
 each 0 / 1 / 2. They are recorded for calibration (`backlog report`); they are not part of the gate

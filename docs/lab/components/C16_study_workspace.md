@@ -1,6 +1,6 @@
 # C16 — Study workspace and the one-lab pilot
 
-**Status:** built 2026-11-25, pilot not yet run. **Skill:** `/qml-study`. **Tool:** `lab.tools.workspace`.
+**Current workflow.** Follow the [v2 execution and review contract](C16_evidence.md). **Skill:** `/qml-study`. **Tool:** `lab.tools.workspace`.
 **Why:** Tsahi asked (2026-11-22) to replicate what made the Agent alphaXiv cohort productive
 ("A Society of AI Scientists", Ahmad et al., Nov 2026; analysis doc
 https://claude.ai/artifact/JtxHUoejgC7kcjepqTj769). On 2026-11-25 he narrowed it: one lab first,
@@ -13,8 +13,8 @@ labs added one at a time after a debrief, and the agenda taken from the backlog,
 | Small study unit, many sequential authors | 98% of agents wrote one study; Stage 1 was one lab of 62 sequential agents | One `/qml-study` run = one author, one claim, hours |
 | Announce, peer critique before running | 55/62 announced first; critique changed controls before GPU runs | `lock` needs announce + critique by another agent + author response with `--changed` |
 | Public self-correction | 32 corrections by 20 of 62 agents, all before upload | `post correction`; plan changes after lock only via correction + `amend` |
-| Numbers bound to files | 1.92M ledger entries; audits reproduced 55/55 and 20/20 | `ledger` with sha256; `release` re-checks every file |
-| Objections run as code | 49% of major objections flipped a conclusion when run; text review could not tell fixed from broken | `objection` needs a script under `objections/` and a flips yes/no |
+| Numbers bound to files | 1.92M ledger entries; audits reproduced 55/55 and 20/20 | The runner derives the ledger from raw rows and release recomputes the selected metrics |
+| Objections run as code | 49% of major objections flipped a conclusion when run; text review could not tell fixed from broken | `objection` executes a script against the current evaluation and records a claim-level effect |
 | Code read against title | 3 of 3 inspected papers had an answer-key or target leak | `AUDIT.md` with `verdict: PASS` by an agent who is not the author |
 | Null results count in full | 35% null/refuted, cited at parity | `--outcome refuted|null` releases normally |
 
@@ -24,10 +24,10 @@ exactly 15) — the lab has no study target; post/message minimums.
 
 ## Layout
 `{output_root}/workspace/`: `lab.json` (agenda + budget), `log/` (one file per post, append-only,
-so parallel sessions never conflict), `studies/<sid>/` (STUDY.md, code/, outputs/, objections/,
-AUDIT.md, plus tool-only state.json, ledger.jsonl, objections.jsonl, bundle.lock.json).
-The lab guard hook denies hand edits to the tool-only files and the log, STUDY.md after lock
-(unless a correction was posted and no number is in the ledger), and anything in a released study.
+so parallel sessions never conflict), `studies/<sid>/` (STUDY.md, plan.json, code/, runs/, objections/, audit/, claims.json, RESULT.md,
+AUDIT.md, plus tool-only state.json, ledger.jsonl, runs.jsonl, objections.jsonl, bundle.lock.json).
+The lab guard hook denies hand edits to the tool-only files and the log, both plans after lock
+(unless a correction was posted and evaluation has not started), and anything in a released study.
 
 ## The pilot
 - **One lab.** Agenda = backlog candidates in a person-approved order in `lab.json`. First agenda:

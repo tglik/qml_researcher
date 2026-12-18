@@ -55,7 +55,8 @@ early work: a triage kill needs the rule *and* the precedent or argument that de
 **Steps, per candidate:**
 1. G0: name any ledger entry with the same mechanism.
 2. G1–G3 at one line each (🟢 / 🟠 / 🔴).
-3. Verdict: `killed` only on a 🔴 with its mechanism; `narrowed` with the smaller claim that survives;
+3. Verdict: `killed` only on a 🔴 with its mechanism; `narrowed` with the smaller claim that survives
+   in `--approved-claim` (include mandatory controls, scale, prerequisites and disproof, without scores);
    otherwise `pass`. When unsure, `pass`.
 4. Potential profile, per `criteria/advantage_potential.md`: the seven questions in order
    (mechanism, band, window, ensemble, work, output, baseline), each 0 / 1 / 2, and the evidence

@@ -25,7 +25,8 @@ holds state.json, and the log is workspace/log/:
       studies/*/state.json · ledger.jsonl · objections.jsonl · bundle.lock.json · log/*
   Denied once the study is locked, unless the author posted a correction after the last lock or
   amendment and no number is in the ledger yet (then `workspace amend` records the change):
-      studies/*/STUDY.md
+      studies/*/STUDY.md and plan.json
+  Frozen from the first evaluation attempt, including failed attempts: code/ and inputs/
   Denied once the study is released: every file in the study folder.
   Always denied to Edit/Write and shell writes: workspace/traces/** (agent traces, written by the
   trace_capture hook and `python -m lab.tools.traces`).
@@ -115,7 +116,7 @@ STUDY_TOOL_FILES = {"state.json", "ledger.jsonl", "objections.jsonl", "bundle.lo
 
 
 def find_study(path: Path) -> Path | None:
-    for parent in [path, *path.parents][:6]:
+    for parent in [path, *path.parents]:
         if (parent / "state.json").is_file() and parent.parent.name == "studies" \
                 and parent.parent.parent.name == "workspace":
             return parent
@@ -153,12 +154,21 @@ def judge_study(study: Path, rel: str, write: bool) -> tuple[str, str] | None:
     except (OSError, json.JSONDecodeError):
         st = {}
     status = st.get("status")
-    if rel in STUDY_TOOL_FILES:
+    if rel in STUDY_TOOL_FILES or rel in ("runs", "runs.jsonl") or rel.startswith("runs/"):
         return "deny", f"{rel} is written only by `python -m lab.tools.workspace`, never by hand."
     if status == "released":
         return "deny", (f"study {study.name} is released and frozen. Post a correction with "
                         "`lab.tools.workspace post correction`, or start a new study.")
-    if status == "locked" and rel == "STUDY.md":
+    if status == "locked" and (rel in ("STUDY.md", "plan.json") or rel.split("/")[0] in ("code", "inputs")):
+        attempts = study / "runs.jsonl"
+        try:
+            if (study / "runs/evaluation-1.json").exists() or (attempts.is_file() and any(
+                    json.loads(line).get("stage") == "evaluate"
+                    for line in attempts.read_text(encoding="utf-8").splitlines() if line)):
+                return "deny", "evaluation already started, use a new study"
+        except (OSError, ValueError, AttributeError):
+            return "deny", "cannot verify evaluation history"
+    if status == "locked" and rel in ("STUDY.md", "plan.json"):
         try:
             lock = json.loads((study / "bundle.lock.json").read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):

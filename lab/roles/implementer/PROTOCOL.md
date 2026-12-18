@@ -1,5 +1,24 @@
 # Implementer — protocol
 
+## Small studies only
+
+For a small study, read the active pack's method and the C16 execution contract. Use the
+approved scope. Implement one driver for pilot and evaluation, including the baseline, with
+per-seed raw output and resolved settings. Exercise forced branches, a natural event and a
+deliberately broken update on disjoint pilot inputs. Check invariants at every update. Keep
+training inputs separate from labels reserved for scoring. Record numeric fixture outputs
+for both the real and broken update, and a boolean trace of natural event opportunities.
+Run workspace feasibility before the pilot. Keep each identity's evaluation target and
+tolerance separate from the pilot reference. Apply verified objections on each claim in
+order of precedence. Overturns and invalidations require invalid. Narrowings require
+inconclusive. Cite the deciding run in `objection_run`. Otherwise report the computed
+decision. Exclude exploratory endpoints from the overall outcome.
+Freeze code and inputs at the first evaluation attempt. Retry only recorded failures with
+identical sources. Use replay after a success. Stop on an uninformative pilot.
+Use workspace run for every measurement. Report retries and all evidence that limits the claim.
+Follow `/qml-study` and `docs/lab/components/C16_evidence.md` for this mode.
+The full-thread instructions below apply to the other invocations.
+
 ## Invoked by
 `/qml-run <thread> <phase>`. The slot may be filled by a person (typically Meir) with agent
 assistance; the rules below bind either way.
