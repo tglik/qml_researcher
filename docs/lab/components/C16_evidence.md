@@ -167,3 +167,15 @@ authenticate measurements. The runner checks declared settings and recorded rows
 prove scripts used them honestly or that free text is true. The reviewer must still check
 data leakage, scientific reasoning, denominators, external input hashes and unpublished
 attempts. Keep secrets and private data out of captured logs and the committed bundle.
+
+## Testing the critic and auditor
+
+Run the C19 checks below for four synthetic pairs covering an inactive threshold,
+helper-only testing, discovery versus retention, and equivalence. Keep their proposed
+labels and judge results separate from the confirmed benchmark. Review each pair for
+false alarms as well as missed errors before using it to compare judges.
+
+```sh
+python -m lab.tools.judgeeval check --items tests/fixtures/lab/judges/study_checks.jsonl
+python -m lab.tools.judgeeval sheet --items tests/fixtures/lab/judges/study_checks.jsonl
+```
