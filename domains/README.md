@@ -29,6 +29,13 @@ python -m lab.tools.pack brief [ROLE]      # what a role or skill must read and 
 python -m lab.tools.pack check [PATH]      # validate a pack.json
 ```
 
+## Guard against writing into the wrong lab
+
+A project that runs one domain sets `LAB_EXPECT_PACK=<pack id>` (e.g. `ml-algos`). Every lab tool
+then refuses to run, before writing anything, if output_root or `$LAB_PACK` resolve to another
+pack. Without it, an unset `LAB_OUTPUT_ROOT` falls back to `config/workspace.json`, which points at
+the QML artifacts repo on Tsahi's Mac.
+
 ## What a pack defines
 
 | Key | Used by | QML value |

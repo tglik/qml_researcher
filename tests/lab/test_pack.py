@@ -132,6 +132,21 @@ class PackTest(unittest.TestCase):
         self.assertIn("novelty_case", ex)
         self.assertIn("Overlay for screen-analyst", ex)
 
+    def test_expected_pack_guard_refuses_the_wrong_lab_before_writing(self):
+        env = {**self.env, "LAB_EXPECT_PACK": "example"}       # vault has no pack -> resolves to qml
+        r = subprocess.run([sys.executable, "-m", "lab.tools.backlog", "direction", "list"], cwd=REPO, env=env,
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("LAB_EXPECT_PACK=example", r.stderr)
+        r = subprocess.run([sys.executable, "-m", "lab.tools.workspace", "next"], cwd=REPO, env=env,
+                           capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("nothing was written", r.stderr)
+        self.assertFalse((self.vault / "indexes").exists())
+        shutil.copytree(EXAMPLE, self.vault / "pack")
+        out = py("from lab.tools import backlog as b; print(b.PACK['id'])", env)
+        self.assertEqual(out.strip(), "example")
+
     def test_every_shipped_pack_validates(self):
         for p in sorted((REPO / "domains").glob("*/pack.json")):
             r = subprocess.run([sys.executable, "-m", "lab.tools.pack", "check", str(p)], cwd=REPO,
