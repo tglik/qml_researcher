@@ -8,7 +8,8 @@ hook:
 
   * SessionStart: appends to $CLAUDE_ENV_FILE so every Bash command (main session and subagents)
     gets QML_ROOT, PYTHONPATH (so `python -m lab.tools.*` imports from the plugin) and, when the
-    user set the plugin option, LAB_OUTPUT_ROOT (read by lab.tools.common.output_root);
+    user set the plugin options, LAB_OUTPUT_ROOT (read by lab.tools.common.output_root) and
+    LAB_PACK (the domain pack, read by lab.tools.pack);
   * both events: tells the model where the files are and which output_root to use, because
     Read/Glob paths are not resolved by the shell.
 
@@ -25,6 +26,22 @@ from pathlib import Path
 DIRS = "criteria/, config/, lab/, artifacts/, scripts/, hooks/, .agents/"
 
 
+def active_pack(root: str, out: str, pack_opt: str) -> tuple[str, str]:
+    """The active domain pack's criteria file and id; the QML default if anything goes wrong."""
+    fallback = (f"{root}/criteria/qml_domain.md", "qml")
+    try:
+        sys.path.insert(0, root)
+        if out:
+            os.environ["LAB_OUTPUT_ROOT"] = str(Path(out).expanduser())
+        if pack_opt:
+            os.environ["LAB_PACK"] = str(Path(pack_opt).expanduser())
+        from lab.tools import pack
+        pk = pack.load()
+        return str(pack.file("criteria", pk)), pk["id"]
+    except Exception:  # noqa: BLE001 - a context hook never fails
+        return fallback
+
+
 def main() -> int:
     try:
         event = json.load(sys.stdin)
@@ -34,6 +51,7 @@ def main() -> int:
     root = os.environ.get("CLAUDE_PLUGIN_ROOT") or str(Path(__file__).resolve().parents[1])
     project = os.environ.get("CLAUDE_PROJECT_DIR") or event.get("cwd") or os.getcwd()
     out = os.environ.get("CLAUDE_PLUGIN_OPTION_OUTPUT_ROOT", "").strip()
+    pack_opt = os.environ.get("CLAUDE_PLUGIN_OPTION_PACK", "").strip()
     try:
         in_clone = Path(root).resolve() == Path(project).resolve()
     except OSError:
@@ -49,18 +67,22 @@ def main() -> int:
             lines.append(f'export PYTHONPATH={q(root)}"${{PYTHONPATH:+:$PYTHONPATH}}"')
         if out:
             lines.append(f"export LAB_OUTPUT_ROOT={q(str(Path(out).expanduser()))}")
+        if pack_opt:
+            lines.append(f"export LAB_PACK={q(str(Path(pack_opt).expanduser()))}")
         with open(env_file, "a", encoding="utf-8") as f:
             f.write("\n".join(lines) + "\n")
 
+    criteria, pack_id = active_pack(root, out, pack_opt)
     parts = []
     if not in_clone:
         parts.append(
             f"qml-researcher plugin: its files are under {root}. When a qml-researcher skill or agent "
             f"names a path under {DIRS} by relative path, read it under {root} (for example "
             f"{root}/criteria/lab_method.md), not under the current project. `python -m lab.tools.<tool>` "
-            f"works from any directory (PYTHONPATH is set). Before judging any QML claim or direction, read "
-            f"{root}/criteria/qml_domain.md (the team's five QML criteria and priorities; the repo's "
-            f"CLAUDE.md is not loaded for plugins). Never write into {root}: it is replaced on plugin update.")
+            f"works from any directory (PYTHONPATH is set). Before judging any claim or direction, read "
+            f"{criteria} (the {pack_id} domain pack's screening criteria; the repo's CLAUDE.md is not "
+            f"loaded for plugins), and run `python -m lab.tools.pack brief` once for the pack's vocabulary. "
+            f"Never write into {root}: it is replaced on plugin update.")
     if out:
         parts.append(f"qml-researcher output_root is {out} (plugin option; it overrides "
                      f"config/workspace.json). All skill outputs and lab programs go there.")

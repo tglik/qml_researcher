@@ -39,8 +39,12 @@ algorithms / variants, S ideas raised by a released lab study) only `add`. This 
 close a direction) stays with a human.
 
 ## Setup
+**Domain pack.** Run `python -m lab.tools.pack brief` once before Phase 1. For the QML pack this
+skill applies as written; for any other pack, use the pack's criteria, potential questions, case field and
+headings wherever this file names the QML ones, and pass `pack brief <role>` to each role you spawn.
 ```
 Read config/workspace.json → OUTPUT_ROOT
+python -m lab.tools.pack brief
 python -m lab.tools.backlog validate
 python -m lab.tools.backlog pending          # the work list; stop if empty
 ```
@@ -67,7 +71,8 @@ python -m lab.tools.backlog score <CID> --gate screen --verdict pass|narrowed|ki
 python -m lab.tools.backlog score <CID> --gate potential --answers m,b,w,e,k,o,a --evidence-class none|heuristic|stage1|stage2 --note "…"
 python -m lab.tools.backlog score <CID> --gate value --rung N --p P --note "…"
 ```
-The potential answers are the seven questions of `criteria/advantage_potential.md`, in its order,
+The potential answers are the pack's potential questions (`python -m lab.tools.pack path potential`;
+for QML, the seven questions of `criteria/advantage_potential.md`), in its order,
 each 0 / 1 / 2. They are recorded for calibration (`backlog report`); they are not part of the gate
 decision or the rank.
 For each candidate that returns a bet sheet (step 6 of triage mode), save it to
@@ -110,7 +115,7 @@ rendered by `scripts/render_backlog.py` in qml_artifacts). Each page comes from 
 python -m lab.tools.backlog explain-status     # missing / stale / draft pages: the work list
 ```
 Batch the listed entities: at most 6 candidates of one direction, or at most 3 directions, per spawn.
-Killed candidates get a page too; their "Why quantum, honestly" is the kill reason.
+Killed candidates get a page too; their case section (QML: "Why quantum, honestly") is the kill reason.
 1. Spawn a **fresh** `explainer` per batch:
    ```
    Task: write explainer pages for <ids> per your PROTOCOL. OUTPUT_ROOT=<path>.

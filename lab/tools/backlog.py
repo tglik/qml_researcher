@@ -61,25 +61,27 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import pack as _pack
 from .common import LabError, main_wrapper, now, output_root, today
+
+# Domain-specific vocabulary comes from the active domain pack (lab/tools/pack.py, domains/README.md).
+PACK = _pack.load()
 
 SOURCES = {"A": "build-on-base", "B": "open-problem", "C": "combination-grid",
            "D": "programmatic-search", "E": "scout/algorithm/variants", "S": "lab-study"}
-REGIONS = ("classical-data", "quantum-native", "other")
+REGIONS = tuple(PACK["regions"])
 DIRECTION_STATUS = ("open", "paused", "closed")
 SCREEN = ("pass", "narrowed", "killed")
 # Candidate stages, in order. `killed-*` and `duplicate` are terminal unless explored.
 STAGES = ("new", "gated", "picked", "program", "closed")
 FURTHEST = ("gate", "screen", "prereg", "run", "verdict", "promoted")
-RUNGS = {1: "sharp negative / dequantization", 2: "quantum-inspired classical method",
-         3: "measured mechanism", 4: "small-scale separation on quantum-native data",
-         5: "crossover resource estimate", 6: "advantage on real data and hardware"}
+RUNGS = _pack.rungs(PACK)
 DUP_THRESHOLD = 0.6        # word-set Jaccard on title + claim
 EXPLORE_RATE = 0.10        # share of gated candidates shown regardless of score
 # Advantage-potential profile (criteria/advantage_potential.md): seven upfront questions, each rated
 # 0 (no) · 1 (unclear or partly) · 2 (yes), plus the kind of evidence behind the claimed speedup.
 # Recorded and reported, never part of the gate decision or the rank until `report` shows it predicts.
-POTENTIAL = ("mechanism", "band", "window", "ensemble", "work", "output", "baseline")
+POTENTIAL = tuple(PACK["potential"])
 EVIDENCE = ("none", "conjectured", "heuristic", "stage1", "stage2")
 POTENTIAL_BANDS = ((0, 4, "low 0-4"), (5, 9, "mid 5-9"), (10, 14, "high 10-14"))
 # Direction score = plausibility × impact (expected impact, 0–5): what to fund first.
@@ -237,7 +239,7 @@ def rank_score(c: dict) -> float:
 # cheapest fatal test (real-options logic, X's "monkey first"). See docs/lab/components/C14_lanes.md.
 LANES = ("step", "bet")
 LANE_SHARE = {"step": 0.5, "bet": 0.5}      # effort split; Tsahi chose 50% bets on 2026-11-22
-BET_RUNGS = (4, 6)                         # default lane when none is recorded
+BET_RUNGS = tuple(PACK["bet_rungs"])                         # default lane when none is recorded
 BET_P_FLOOR = 0.05                         # below this a bet is treated as ruled out, not as a long shot
 STEP_BANDS = ((1.2, "A"), (0.6, "B"), (0.0, "C"))
 QUICK_FATAL_DAYS = 5                       # a sheeted bet this cheap to kill starts early in its direction
@@ -1331,16 +1333,16 @@ def validate() -> list[str]:
 # One markdown page per direction and candidate under indexes/backlog/explainers/. Written by the
 # explainer role, signed by the explanation-checker. The renderer in qml_artifacts lays them out;
 # keep its claim_hash and bet rules in step with these.
-BETS = {1: "kill-test", 2: "quantum-inspired", 3: "mechanism-probe", 4: "advantage-bet",
-        5: "resource-estimate", 6: "advantage-bet"}
+BETS = _pack.bets(PACK)
 BET_NAMES = set(BETS.values()) | {"unscreened", "mixed"}
-QUANTUM_CASE = ("none", "weak", "plausible", "strong")
+CASE = PACK["case"]                     # the honest "why this domain's method" field, e.g. quantum_case
+CASE_FIELD = CASE["field"]
+CASE_VALUES = tuple(CASE["values"])
+QUANTUM_CASE = CASE_VALUES              # legacy name
 CHECK_STATUS = ("draft", "signed")
 CONFIDENCE = ("speculative", "plausible", "observed")
-CAND_HEADINGS = ["In plain words", "Background", "The real motivation", "Why quantum, honestly",
-                 "Why it might fail", "What we learn either way", "Cost and feasibility", "Sources"]
-DIR_HEADINGS = ["In plain words", "Background", "The real motivation", "Why quantum, honestly",
-                "The case against", "If it works", "Why now", "What closes it", "Sources"]
+CAND_HEADINGS = list(PACK["explainer_headings"]["candidate"])
+DIR_HEADINGS = list(PACK["explainer_headings"]["direction"])
 WORDS = {"candidate": (450, 1100), "direction": (800, 1700)}
 # "exponential speedup" stays allowed: kill tests must name the speedup they try to dequantize.
 ADVANTAGE_WORDS = re.compile(r"\b(outperform\w*|beats? classical|superior|revolutionary)\b", re.I)
@@ -1402,11 +1404,11 @@ def lint_explainer(path: Path, entity: dict, kind: str) -> list[str]:
     errs = []
     if meta.get("id") != entity["id"] or meta.get("kind") != kind:
         errs.append(f"{name}: explainer id/kind mismatch")
-    bet, qc = meta.get("bet"), meta.get("quantum_case")
+    bet, qc = meta.get("bet"), meta.get(CASE_FIELD)
     if bet not in BET_NAMES:
         errs.append(f"{name}: bad bet {bet!r}")
-    if qc not in QUANTUM_CASE:
-        errs.append(f"{name}: bad quantum_case {qc!r}")
+    if qc not in CASE_VALUES:
+        errs.append(f"{name}: bad {CASE_FIELD} {qc!r}")
     if meta.get("check_status") not in CHECK_STATUS:
         errs.append(f"{name}: bad check_status")
     if meta.get("check_status") == "signed" and meta.get("checked_by") in (None, "", meta.get("written_by")):
@@ -1421,13 +1423,16 @@ def lint_explainer(path: Path, entity: dict, kind: str) -> list[str]:
         if bet != want:
             errs.append(f"{name}: bet {bet} but value rung says {want}")
         pot = ((entity.get("gate") or {}).get("potential") or {}).get("answers") or {}
-        if bet in ("kill-test", "quantum-inspired") and qc in ("plausible", "strong"):
-            errs.append(f"{name}: quantum_case {qc} on a {bet}")
-        if qc == "strong" and not (bet in ("advantage-bet", "resource-estimate")
-                                   and pot.get("mechanism") == 2 and pot.get("window") == 2):
-            errs.append(f"{name}: quantum_case strong needs an advantage bet with mechanism=2 and window=2")
-        if qc == "plausible" and pot and pot.get("mechanism", 0) < 1:
-            errs.append(f"{name}: quantum_case plausible with mechanism=0")
+        strong_req, plaus_req = CASE["strong_requires"], CASE["plausible_requires"]
+        if bet in CASE["low_bets"] and qc in ("plausible", "strong"):
+            errs.append(f"{name}: {CASE_FIELD} {qc} on a {bet}")
+        if qc == "strong" and not (bet in CASE["strong_bets"]
+                                   and all(pot.get(k) == v for k, v in strong_req.items())):
+            need = " and ".join(f"{k}={v}" for k, v in strong_req.items())
+            errs.append(f"{name}: {CASE_FIELD} strong needs an advantage bet with {need}")
+        if qc == "plausible" and pot and any(pot.get(k, 0) < v for k, v in plaus_req.items()):
+            low = ",".join(f"{k}=0" if v == 1 else f"{k}<{v}" for k, v in plaus_req.items())
+            errs.append(f"{name}: {CASE_FIELD} plausible with {low}")
     heads = re.findall(r"^## (.+?)\s*$", body, re.M)
     want_heads = DIR_HEADINGS if kind == "direction" else CAND_HEADINGS
     if heads != want_heads:
@@ -1437,7 +1442,7 @@ def lint_explainer(path: Path, entity: dict, kind: str) -> list[str]:
     if not lo <= n <= hi:
         errs.append(f"{name}: {n} words, want {lo}-{hi}")
     if qc not in ("plausible", "strong") and ADVANTAGE_WORDS.search(body):
-        errs.append(f"{name}: advantage wording {ADVANTAGE_WORDS.search(body).group(0)!r} with quantum_case {qc}")
+        errs.append(f"{name}: advantage wording {ADVANTAGE_WORDS.search(body).group(0)!r} with {CASE_FIELD} {qc}")
     if HYPE_WORDS.search(body):
         errs.append(f"{name}: hype word {HYPE_WORDS.search(body).group(0)!r}")
     srcs = {s.replace("arXiv:", "").strip() for s in meta.get("sources") or [] if isinstance(s, str)}

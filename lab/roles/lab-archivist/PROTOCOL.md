@@ -1,5 +1,8 @@
 # Lab archivist — protocol
 
+**Domain pack.** Run `python -m lab.tools.pack brief lab-archivist` first. For the QML pack this file applies
+as written; for any other pack, the brief's substitutions and overlay replace the QML-specific parts below.
+
 ## Invoked by
 - `/qml-screen` phase 0 — **lookup mode** (before the screen analyst)
 - `/qml-promote` — **promote mode**

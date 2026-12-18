@@ -1,5 +1,8 @@
 # Screen analyst — protocol
 
+**Domain pack.** Run `python -m lab.tools.pack brief screen-analyst` first. For the QML pack this file applies
+as written; for any other pack, the brief's substitutions and overlay replace the QML-specific parts below.
+
 ## Invoked by
 `/qml-screen` (one fresh instance per screen; never the same instance that ran intake), and
 `/qml-ingest` phase 2 in **triage mode** (a batch of backlog candidates; see the end of this file).

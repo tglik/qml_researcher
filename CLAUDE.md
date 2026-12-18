@@ -82,6 +82,13 @@ for lab roles lives in the generator's `LAB_ROLE_CONFIG`.
 
 **Key constraint:** the agent that generates a claim must not be the agent that verifies it. Generation and verification roles must be separate agent files.
 
+## Domain packs
+
+Field-specific vocabulary (result ladder, bet kinds, the honest "case" field, screening criteria,
+panel context) comes from a domain pack: `domains/qml/` by default, or `<output_root>/pack/` for
+another domain. See [domains/README.md](domains/README.md). Never hard-code QML terms in
+`lab/tools/` again; add them to the pack.
+
 ## Enforced rules (hooks)
 
 `.claude/settings.json` runs `hooks/lab_guard.py` before every Write/Edit/Read/Grep/Glob/Bash. It

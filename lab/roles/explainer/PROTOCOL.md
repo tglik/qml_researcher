@@ -1,5 +1,8 @@
 # Explainer — protocol
 
+**Domain pack.** Run `python -m lab.tools.pack brief explainer` first. For the QML pack this file applies
+as written; for any other pack, the brief's substitutions and overlay replace the QML-specific parts below.
+
 ## Invoked by
 `/qml-ingest` phase 4 (Explain): one fresh instance per batch of at most 6 candidates of one
 direction, or at most 3 directions.

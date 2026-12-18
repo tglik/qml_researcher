@@ -1,0 +1,137 @@
+{
+  "schema": "lab-pack@1",
+  "id": "qml",
+  "title": "Quantum machine learning",
+  "_comment": [
+    "Domain pack: everything the engine needs to know about one research field.",
+    "The engine (lab/tools, the study / ingest / build-on / open-problems skills and their roles) reads",
+    "this file through lab.tools.pack. Paths are relative to the directory of this file.",
+    "This pack reproduces the lab's behaviour before the split exactly (tests/lab/test_pack.py)."
+  ],
+  "lab_context": "The lab is a three-person quantum machine learning startup. Its goal is a chain of small, publishable steps toward a quantum algorithm it owns, eventually with an advantage on real data or hardware. Refuting or reproducing other people's work can be publishable but is not a step toward the lab's own algorithm. The lab simulates on classical hardware now and has a neutral-atom hardware partnership.",
+  "attacker_angles": "dequantization, classical simulability, a tuned baseline, shot or readout cost, prior work",
+  "files": {
+    "criteria": "../../criteria/qml_domain.md",
+    "potential": "../../criteria/advantage_potential.md",
+    "method": "../../criteria/lab_method.md",
+    "hardware": "../../criteria/hardware_roadmaps.md",
+    "rubrics": "rubrics",
+    "roles": "roles"
+  },
+  "regions": [
+    "classical-data",
+    "quantum-native",
+    "other"
+  ],
+  "rungs": {
+    "1": "sharp negative / dequantization",
+    "2": "quantum-inspired classical method",
+    "3": "measured mechanism",
+    "4": "small-scale separation on quantum-native data",
+    "5": "crossover resource estimate",
+    "6": "advantage on real data and hardware"
+  },
+  "bets": {
+    "1": "kill-test",
+    "2": "quantum-inspired",
+    "3": "mechanism-probe",
+    "4": "advantage-bet",
+    "5": "resource-estimate",
+    "6": "advantage-bet"
+  },
+  "bet_rungs": [
+    4,
+    6
+  ],
+  "potential": [
+    "mechanism",
+    "band",
+    "window",
+    "ensemble",
+    "work",
+    "output",
+    "baseline"
+  ],
+  "case": {
+    "field": "quantum_case",
+    "values": [
+      "none",
+      "weak",
+      "plausible",
+      "strong"
+    ],
+    "heading": "Why quantum, honestly",
+    "low_bets": [
+      "kill-test",
+      "quantum-inspired"
+    ],
+    "strong_bets": [
+      "advantage-bet",
+      "resource-estimate"
+    ],
+    "strong_requires": {
+      "mechanism": 2,
+      "window": 2
+    },
+    "plausible_requires": {
+      "mechanism": 1
+    }
+  },
+  "explainer_headings": {
+    "candidate": [
+      "In plain words",
+      "Background",
+      "The real motivation",
+      "Why quantum, honestly",
+      "Why it might fail",
+      "What we learn either way",
+      "Cost and feasibility",
+      "Sources"
+    ],
+    "direction": [
+      "In plain words",
+      "Background",
+      "The real motivation",
+      "Why quantum, honestly",
+      "The case against",
+      "If it works",
+      "Why now",
+      "What closes it",
+      "Sources"
+    ]
+  },
+  "render": {
+    "site": "QML research",
+    "brand": "QueLabs",
+    "backlog_title": "QML ideas backlog",
+    "artifacts_repo": "qml_artifacts",
+    "studies_url": "https://github.com/tglik/qml_artifacts/tree/master/workspace/studies/",
+    "case_column": "Quantum case",
+    "case_missing": "Quantum case not stated",
+    "case_labels": {
+      "none": "No quantum case",
+      "weak": "Weak quantum case",
+      "plausible": "Plausible quantum case",
+      "strong": "Strong quantum case"
+    },
+    "bet_labels": {
+      "kill-test": "Kill test",
+      "quantum-inspired": "Quantum-inspired",
+      "mechanism-probe": "Mechanism probe",
+      "advantage-bet": "Advantage bet",
+      "resource-estimate": "Resource estimate"
+    },
+    "bet_help": {
+      "kill-test": "Tests whether a classical method matches the quantum one. The value is a sharp negative.",
+      "quantum-inspired": "A classical method borrowed from a quantum idea. No quantum hardware needed.",
+      "mechanism-probe": "Measures whether a property an advantage would need actually shows up. No speedup claimed.",
+      "advantage-bet": "Argues that a quantum method could beat the best classical one in a named regime.",
+      "resource-estimate": "Estimates when, if ever, a quantum method would win and on what hardware."
+    }
+  },
+  "people": [
+    "meir",
+    "adi",
+    "tsahi"
+  ]
+}
