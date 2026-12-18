@@ -27,6 +27,10 @@ allowed-tools: [Read, Glob, Grep, Bash, WebFetch, WebSearch]
 **Essence:** [ESSENCE.md](ESSENCE.md) · runs in this conversation (no spawn) ·
 **Design:** `docs/lab/components/C13_candidate_backlog.md`
 
+**Domain pack.** Run `python -m lab.tools.pack brief` once before Phase 1. For the QML pack this
+skill applies as written; for any other pack, use the pack's criteria, potential questions, case field and
+headings wherever this file names the QML ones, and pass `pack brief <role>` to each role you spawn.
+
 ## Phase 1 — Collect
 Read, in order: the notes file given by `--from` (default: the team's `open_questions.md` in the
 vault, read-only); the Limitations, Open Questions and Follow-up Actions of every paper card that is

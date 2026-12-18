@@ -10,7 +10,7 @@ every run instead of assuming independence, keeps disagreement as a signal (cont
 minority picks) instead of averaging it away, and never shows a judge another judge's answer.
 
 The panel does not rank. It writes per-judge, per-criterion scores and their medians; the backlog's
-scoring method consumes the medians. The rubric (lab/rubrics/*.json) names the criteria; the panel
+scoring method consumes the medians. The rubric (the domain pack's rubrics/*.json) names the criteria; the panel
 (lab/panels/*.json) names the seats.
 
     python -m lab.tools.panel prompt   <candidate-id> [--panel P] [--rubric R] [--seat S]
@@ -46,9 +46,11 @@ import urllib.request
 from pathlib import Path
 
 from . import harness as agent_harness
+from . import pack as _pack
 from .common import LabError, REPO, main_wrapper, now, output_root
 
-RUBRICS = REPO / "lab" / "rubrics"
+PACK = _pack.load()
+RUBRICS = _pack.file("rubrics", PACK)      # the domain pack owns its rubrics
 PANELS = REPO / "lab" / "panels"
 ROLES = ("judge", "advocate", "attacker")
 CONTESTED_SPREAD = 0.4      # (max - min) / scale range among judge seats, on a headline criterion
@@ -61,12 +63,7 @@ SHEET_FIELDS = (("what", "What"), ("today", "How it is done today"), ("new", "Wh
                 ("who_cares", "Who cares"), ("risks", "Risks"), ("fatal_test", "Cheapest fatal test"),
                 ("exams", "Mid-term and final exams"))
 
-LAB_CONTEXT = (
-    "The lab is a three-person quantum machine learning startup. Its goal is a chain of small, "
-    "publishable steps toward a quantum algorithm it owns, eventually with an advantage on real "
-    "data or hardware. Refuting or reproducing other people's work can be publishable but is not "
-    "a step toward the lab's own algorithm. The lab simulates on classical hardware now and has a "
-    "neutral-atom hardware partnership.")
+LAB_CONTEXT = PACK["lab_context"]
 
 ROLE_TEXT = {
     "judge": "Score as an independent referee. You see no other review and no earlier score.",
@@ -74,8 +71,7 @@ ROLE_TEXT = {
                  "work: the best mechanism, the regime where it would hold, the result it would "
                  "unlock. Do not invent evidence. Then score as that case justifies."),
     "attacker": ("First find the strongest reason this candidate fails or is matched classically: "
-                 "dequantization, classical simulability, a tuned baseline, shot or readout cost, "
-                 "prior work. Do not invent evidence. Then score as that reason justifies."),
+                 f"{PACK['attacker_angles']}. Do not invent evidence. Then score as that reason justifies."),
 }
 
 RULES = (

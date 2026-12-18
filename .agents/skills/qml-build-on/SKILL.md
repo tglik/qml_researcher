@@ -27,6 +27,9 @@ allowed-tools: [Agent, Read, Glob, Grep, Bash, WebFetch]
 **Design:** `docs/lab/components/C13_candidate_backlog.md`
 
 ## Setup
+**Domain pack.** Run `python -m lab.tools.pack brief` once before Phase 1. For the QML pack this
+skill applies as written; for any other pack, use the pack's criteria, potential questions, case field and
+headings wherever this file names the QML ones, and pass `pack brief <role>` to each role you spawn.
 ```
 Read config/workspace.json → OUTPUT_ROOT
 python -m lab.tools.backlog direction list      # pick the direction the base belongs to, if any

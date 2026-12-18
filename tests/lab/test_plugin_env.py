@@ -16,13 +16,16 @@ REPO = Path(__file__).resolve().parents[2]
 HOOK = REPO / "hooks" / "qml_env.py"
 
 
-def run(event: str, project: Path, env_file: Path | None = None, out: str = "") -> dict | None:
+def run(event: str, project: Path, env_file: Path | None = None, out: str = "", pack: str = "") -> dict | None:
     env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE_", "PYTHONPATH"))}
     env.update({"CLAUDE_PLUGIN_ROOT": str(REPO), "CLAUDE_PROJECT_DIR": str(project)})
     if env_file:
         env["CLAUDE_ENV_FILE"] = str(env_file)
     if out:
         env["CLAUDE_PLUGIN_OPTION_OUTPUT_ROOT"] = out
+    if pack:
+        env["CLAUDE_PLUGIN_OPTION_PACK"] = pack
+    env.pop("LAB_PACK", None)
     r = subprocess.run([sys.executable, str(HOOK)], input=json.dumps({"hook_event_name": event}),
                        capture_output=True, text=True, env=env)
     assert r.returncode == 0, r.stderr
@@ -50,6 +53,17 @@ class PluginEnvHookTest(unittest.TestCase):
             r = subprocess.run(["bash", "-c", cmd], cwd=d, capture_output=True, text=True, env=env)
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(r.stdout.strip(), str(d / "arts"))
+
+    def test_a_pack_option_points_the_model_at_that_packs_criteria(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            env_file = d / "env"
+            env_file.touch()
+            res = run("SessionStart", d, env_file, out=str(d / "arts"), pack=str(REPO / "domains" / "example"))
+            ctx = res["hookSpecificOutput"]["additionalContext"]
+            self.assertIn(f"{REPO}/domains/example/criteria.md", ctx)
+            self.assertNotIn("qml_domain.md", ctx)
+            self.assertIn("export LAB_PACK=", env_file.read_text())
 
     def test_without_output_root_the_model_is_told_to_ask(self):
         with tempfile.TemporaryDirectory() as d:

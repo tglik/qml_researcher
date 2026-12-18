@@ -62,6 +62,11 @@
       "type": "directory",
       "title": "QML artifacts folder",
       "description": "Your local clone of qml_artifacts. Skill outputs and lab programs are written here (overrides config/workspace.json)."
+    },
+    "pack": {
+      "type": "directory",
+      "title": "Domain pack",
+      "description": "Optional. The domain pack directory (holding pack.json) when it is not at <output_root>/pack. Leave empty for QML."
     }
   }
 }

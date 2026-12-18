@@ -32,7 +32,7 @@ options for buying cheap information on large upside, and lotteries only for rea
   30%, low 50%). Directions overlapping the group leader's bar are tied; inside a tie the cheapest
   fatal test among sheeted bets goes first, and a direction with none loses the tie.
 - **Multi-model inputs:** `backlog panel scores.jsonl` imports the panel of
-  `lab.tools.panel` (rubric `lab/rubrics/backlog_lanes.json`: gates `no_go`, `on_path`; scores
+  `lab.tools.panel` (rubric `domains/qml/rubrics/backlog_lanes.json`: gates `no_go`, `on_path`; scores
   `rung`, `plausibility`, `upside`, `insight`, `fatal_test_days`, `champion`). Medians replace the
   gate agent's numbers. A champion from any judge, or a contested upside or plausibility, marks a bet
   contested (the wildcard rule of Villum Fonden and Volkswagen Stiftung) and moves it up its lane.

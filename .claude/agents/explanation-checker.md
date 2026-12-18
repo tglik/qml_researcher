@@ -42,6 +42,9 @@ with specific notes.
 
 # Explanation checker — protocol
 
+**Domain pack.** Run `python -m lab.tools.pack brief explanation-checker` first. For the QML pack this file applies
+as written; for any other pack, the brief's substitutions and overlay replace the QML-specific parts below.
+
 ## Invoked by
 `/qml-ingest` phase 4 (Explain), after the explainer: one fresh instance per batch, never the
 instance that wrote the pages.

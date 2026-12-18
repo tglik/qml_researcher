@@ -1,0 +1,62 @@
+{
+  "schema": "lab-pack@1",
+  "id": "example",
+  "title": "Example domain (engine tests and template)",
+  "_comment": "A minimal pack that exercises every engine seam. Copy it to start a new domain.",
+  "lab_context": "The lab is a small research group. Its goal is a chain of small, publishable steps toward a method it owns that beats the strongest tuned baseline on a measured objective.",
+  "attacker_angles": "prior art, an untuned or outdated baseline, an implementation or hardware confound, a metric that hides the tail",
+  "files": {
+    "criteria": "criteria.md",
+    "potential": "potential.md",
+    "rubrics": "rubrics",
+    "roles": "roles"
+  },
+  "regions": ["synthetic", "public-benchmark", "other"],
+  "rungs": {
+    "1": "counterexample or sharp negative",
+    "2": "faithful reproduction",
+    "3": "mechanism isolated",
+    "4": "win on synthetic data vs tuned baselines",
+    "5": "win on public benchmarks across seeds",
+    "6": "state of the art at scale"
+  },
+  "bets": {"1": "negative", "2": "reproduction", "3": "mechanism-probe", "4": "method-bet",
+           "5": "method-bet", "6": "method-bet"},
+  "bet_rungs": [4, 5, 6],
+  "potential": ["mechanism", "baseline", "objective"],
+  "case": {
+    "field": "novelty_case",
+    "values": ["none", "weak", "plausible", "strong"],
+    "heading": "What is new, honestly",
+    "low_bets": ["negative", "reproduction"],
+    "strong_bets": ["method-bet"],
+    "strong_requires": {"mechanism": 2, "baseline": 2},
+    "plausible_requires": {"mechanism": 1}
+  },
+  "explainer_headings": {
+    "candidate": ["In plain words", "Background", "The real motivation", "What is new, honestly",
+                  "Why it might fail", "What we learn either way", "Cost and feasibility", "Sources"],
+    "direction": ["In plain words", "Background", "The real motivation", "What is new, honestly",
+                  "The case against", "If it works", "Why now", "What closes it", "Sources"]
+  },
+  "render": {
+    "site": "Example research",
+    "brand": "Example lab",
+    "backlog_title": "Example ideas backlog",
+    "artifacts_repo": "example_artifacts",
+    "studies_url": "",
+    "case_column": "Novelty case",
+    "case_missing": "Novelty case not stated",
+    "case_labels": {"none": "No novelty case", "weak": "Weak novelty case",
+                    "plausible": "Plausible novelty case", "strong": "Strong novelty case"},
+    "bet_labels": {"negative": "Negative result", "reproduction": "Reproduction",
+                   "mechanism-probe": "Mechanism probe", "method-bet": "Method bet"},
+    "bet_help": {
+      "negative": "Shows a published method fails or is matched by a simpler one.",
+      "reproduction": "Re-runs a published result faithfully.",
+      "mechanism-probe": "Measures whether the property a win would need shows up.",
+      "method-bet": "Argues our method beats the strongest tuned baseline on the objective."
+    }
+  },
+  "people": ["owner"]
+}

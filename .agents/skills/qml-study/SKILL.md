@@ -25,6 +25,10 @@ allowed-tools: [Agent, Read, Write, Edit, Glob, Grep, Bash]
 **Roles:** `lab/roles/implementer/` (author), `lab/roles/review-panel/` (critic, objections),
 `lab/roles/verdict-auditor/` (audit) · **Template:** `artifacts/lab/templates/STUDY_AUDIT.md`
 
+**Domain pack.** Run `python -m lab.tools.pack brief` once before Phase 1. For the QML pack this
+skill applies as written; for any other pack, use the pack's criteria, potential questions, case field and
+headings wherever this file names the QML ones, and pass `pack brief <role>` to each role you spawn.
+
 `WS = python -m lab.tools.workspace`. Every state change goes through `WS`; the lab guard hook
 blocks hand edits to the log, the ledger, the state and any released study.
 
@@ -60,8 +64,8 @@ WS post announce --study <sid> --by author-<sid> --body-file <short announce: cl
 **Gate:** Prediction, Disproof and Plan are no longer template text.
 
 ## Phase 2 — Critique before running (critic subagent, fresh context)
-Spawn the critic with only `STUDY.md`, the announce post and the five QML criteria
-(`criteria/qml_domain.md`). Its task: find the one or two flaws most likely to make the result
+Spawn the critic with only `STUDY.md`, the announce post and the domain pack's criteria
+(`python -m lab.tools.pack path criteria`; for QML, the five QML criteria in `criteria/qml_domain.md`). Its task: find the one or two flaws most likely to make the result
 wrong or uninformative (weak or untuned baseline, leakage, wrong operating point, a control that
 does not control, dequantization, a prediction that cannot fail), each with the concrete change
 that fixes it. It posts:

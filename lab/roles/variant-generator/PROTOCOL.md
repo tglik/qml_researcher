@@ -1,5 +1,8 @@
 # Variant generator — protocol
 
+**Domain pack.** Run `python -m lab.tools.pack brief variant-generator` first. For the QML pack this file applies
+as written; for any other pack, the brief's substitutions and overlay replace the QML-specific parts below.
+
 ## Invoked by
 `/qml-variants`, after CP4 (or after CP1 approved a KILLED-ON-PAPER screen). `/qml-build-on`, in
 build-on mode (see the end of this file).

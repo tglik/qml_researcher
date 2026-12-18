@@ -1,7 +1,7 @@
 # C15 — Multi-model scoring panel
 
 **Date:** 2026-11-22 · **Status:** built and run once on the 77 backlog candidates plus 7 fixtures
-(Claude in the cloud, GPT-6.1 Sol through Codex on the Mac) · **Tool:** `lab/tools/panel.py` · **Rubric:** `lab/rubrics/backlog_lanes.json`
+(Claude in the cloud, GPT-6.1 Sol through Codex on the Mac) · **Tool:** `lab/tools/panel.py` · **Rubric:** `domains/qml/rubrics/backlog_lanes.json`
 (criteria owned by the scoring redesign) · **Panels:** `lab/panels/default.json`, `claude-only.json`
 
 ## Why
